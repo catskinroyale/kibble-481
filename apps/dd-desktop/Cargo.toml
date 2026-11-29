@@ -23,3 +23,7 @@ midir = "0.11.1"
 ureq = { version = "2.12.1", default-features = false, features = ["tls"] }
 # thumbnails for reordering the gallery's photos (eframe already brings it in)
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "tiff", "webp", "bmp", "gif"] }
+
+# the macOS menu bar: Kibble-481 › About, Preferences
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.22.0", default-features = false }

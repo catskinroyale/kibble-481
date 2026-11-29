@@ -104,6 +104,9 @@ pub struct Settings {
     pub vary_dials: bool,
     /// Ask GitHub for a newer release when the app opens.
     pub check_updates: bool,
+    /// Pause the sound output when idle so the computer can sleep, at the cost of a
+    /// moment's delay on the first note after (D41, D42).
+    pub sleep_priority: bool,
 }
 
 impl Default for Settings {
@@ -125,6 +128,7 @@ impl Default for Settings {
             keep_sounds: false,
             vary_dials: true,
             check_updates: true,
+            sleep_priority: true,
         }
     }
 }
@@ -183,6 +187,9 @@ pub struct App {
     pub(crate) fit: Option<crate::panels::FitPlan>,
     pub(crate) status: String,
     pub(crate) about: crate::about::About,
+    pub(crate) prefs: crate::prefs::Prefs,
+    #[cfg(target_os = "macos")]
+    menu: Option<crate::menu::MacMenu>,
     /// The pane reordering the gallery's photos, while it's open.
     pub(crate) reorder: Option<crate::reorder::Reorder>,
     update: Option<crate::update::UpdateStatus>,
@@ -263,6 +270,9 @@ impl App {
             fit: None,
             status: String::new(),
             about: Default::default(),
+            prefs: Default::default(),
+            #[cfg(target_os = "macos")]
+            menu: crate::menu::MacMenu::install(&cc.egui_ctx),
             reorder: None,
             update: None,
             update_rx: None,
@@ -325,6 +335,7 @@ impl App {
                 cc.egui_ctx.data_mut(|d| d.insert_temp(egui::Id::unique("dd-edit-layer"), 1usize));
             }
             app.about.open = snap.wants("about");
+            app.prefs.open = snap.wants("prefs");
             if snap.wants("inout") {
                 let g = &mut app.doc.gallery;
                 (g.transition, g.outro_bars, g.fade_in, g.fade_out, g.first_fade_in) =
@@ -1281,6 +1292,18 @@ impl App {
                     ui.close();
                     self.save(true);
                 }
+                // macOS has these in the Kibble-481 menu
+                if !cfg!(target_os = "macos") {
+                    ui.separator();
+                    if ui.button("Preferences…").clicked() {
+                        ui.close();
+                        self.prefs.open = true;
+                    }
+                    if ui.button(format!("About {}", crate::theme::APP_NAME)).clicked() {
+                        ui.close();
+                        self.about.open = true;
+                    }
+                }
             });
             if ui
                 .button(egui::RichText::new("🎲 New piece").color(t.accent))
@@ -1353,9 +1376,6 @@ impl App {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(6.0);
-                if widgets::icon_button(ui, Icon::Info, self.about.open, "About, licences and updates").clicked() {
-                    self.about.open = !self.about.open;
-                }
                 if let Some(crate::update::UpdateStatus::Available { version, url }) = &self.update {
                     let resp = ui
                         .add(egui::Button::new(egui::RichText::new(format!("⬆ {version}")).color(Tokens::get(ui.ctx()).accent)).small())
@@ -1534,7 +1554,15 @@ impl eframe::App for App {
             .frame(egui::Frame::central_panel(ui.style()).fill(tokens.canvas).inner_margin(0.0))
             .show(ui, |ui| self.roll_ui(ui));
         self.poll_update_check();
+        #[cfg(target_os = "macos")]
+        for action in self.menu.as_ref().map(|m| m.take()).unwrap_or_default() {
+            match action {
+                crate::menu::Action::About => self.about.open = true,
+                crate::menu::Action::Preferences => self.prefs.open = true,
+            }
+        }
         self.about.show(&ctx, &self.update, &mut self.settings.check_updates, &self.fonts);
+        self.prefs.show(&ctx, &mut self.settings);
         if let Some(r) = &mut self.reorder
             && let Some(done) = r.show(&ctx)
         {
@@ -1566,6 +1594,10 @@ impl eframe::App for App {
         // over silence lets the app idle)
         if self.playing() || self.job.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(16));
+        }
+        // the output pauses when it has been silent a while, so the Mac may sleep
+        if let Some(after) = self.audio.as_ref().and_then(|a| a.tick(self.settings.sleep_priority)) {
+            ctx.request_repaint_after(after);
         }
     }
 }

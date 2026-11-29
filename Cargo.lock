@@ -826,6 +826,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "crossbeam-channel"
+version = "0.5.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "98b0cc327b5bc766e7fda9c9260cc0fa81b43a8e240440422dff70788e3f9ef1"
+dependencies = [
+ "crossbeam-utils",
+]
+
+[[package]]
 name = "crossbeam-deque"
 version = "0.8.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -870,7 +879,7 @@ checksum = "0c87e182de0887fd5361989c677c4e8f5000cd9491d6d563161a8f3a5519fc7f"
 
 [[package]]
 name = "dd-cli"
-version = "0.14.4"
+version = "0.14.5"
 dependencies = [
  "dd-dsp",
  "dd-gallery",
@@ -879,7 +888,7 @@ dependencies = [
 
 [[package]]
 name = "dd-desktop"
-version = "0.14.4"
+version = "0.14.5"
 dependencies = [
  "cpal",
  "dd-dsp",
@@ -888,6 +897,7 @@ dependencies = [
  "eframe",
  "image",
  "midir",
+ "muda",
  "pollster 0.4.0",
  "rfd",
  "serde",
@@ -897,7 +907,7 @@ dependencies = [
 
 [[package]]
 name = "dd-dsp"
-version = "0.14.4"
+version = "0.14.5"
 dependencies = [
  "lewton",
  "serde",
@@ -906,7 +916,7 @@ dependencies = [
 
 [[package]]
 name = "dd-gallery"
-version = "0.14.4"
+version = "0.14.5"
 dependencies = [
  "dd-seq",
  "serde",
@@ -915,7 +925,7 @@ dependencies = [
 
 [[package]]
 name = "dd-seq"
-version = "0.14.4"
+version = "0.14.5"
 dependencies = [
  "dd-dsp",
  "hound",
@@ -2004,6 +2014,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "keyboard-types"
+version = "0.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0fbe853b403ae61a04233030ae8a79d94975281ed9770a1f9e246732b534b28d"
+dependencies = [
+ "bitflags 2.13.2",
+ "serde",
+]
+
+[[package]]
 name = "khronos-egl"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2220,6 +2240,24 @@ checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
 dependencies = [
  "num-traits",
  "pxfm",
+]
+
+[[package]]
+name = "muda"
+version = "0.22.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a775675be5389020a44c56efbdf3bbea8b97f47dfdd325e6c5c5213797a7e0aa"
+dependencies = [
+ "crossbeam-channel",
+ "dpi",
+ "keyboard-types",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+ "png",
+ "thiserror 2.0.21",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

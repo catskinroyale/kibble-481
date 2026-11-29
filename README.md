@@ -592,9 +592,19 @@ SoundFonts. After changing dependencies, `./tools/gen_licenses.py` rewrites the 
 window's list of third-party crates and their licences (a test checks it matches
 `Cargo.lock`).
 
+## Preferences
+
+**Kibble-481 › Preferences…** (⌘,; macOS calls it Settings…; on Windows, in the File
+menu) holds settings for the app as a whole, kept between runs. **Sleep priority** (on
+by default): after 10 seconds of silence with playback stopped the sound output pauses,
+so the computer can sleep (a running output keeps a Mac awake); it starts again the
+moment anything plays, though the first note from a keyboard after a pause may come a
+moment late. Off, the output runs all the time and every note is instant, but the
+computer stays awake while Kibble-481 is open.
+
 ## About
 
-The ⓘ button opens About: the version and the git commit it was built from, a quick
+**Kibble-481 › About Kibble-481** (on Windows, in the File menu) opens About: the version and the git commit it was built from, a quick
 guide to playing and recording (keys, MIDI, the ribbon, the roll), what the app
 does, where this copy keeps its settings and SoundFonts, the licences of the app and of
 everything bundled with it (SoundFonts, rain recordings, typefaces, interface design) with

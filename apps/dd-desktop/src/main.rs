@@ -6,8 +6,11 @@ mod app;
 mod audio;
 mod dialogs;
 mod live;
+#[cfg(target_os = "macos")]
+mod menu;
 mod mixer_ui;
 mod panels;
+mod prefs;
 mod reorder;
 mod roll;
 mod snapshot;

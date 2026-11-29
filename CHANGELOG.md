@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.14.5 — 2026-11-29
+
+- **Fixed: Kibble-481 no longer keeps the Mac awake.** Its sound output ran all the time,
+  even stopped and silent, and macOS won't idle-sleep while any audio runs. The output
+  now pauses after 10 seconds of silence with the transport stopped (once any reverb
+  tail has died away), and starts again the moment anything plays: the transport, a
+  key, an audition.
+- **Preferences** (Kibble-481 › Preferences…, ⌘,; macOS shows it as Settings…): the
+  first is **Sleep priority**, on by default: the pause above, so the computer can sleep,
+  at the cost of a moment's delay on the first note after one. Off, the output runs all
+  the time and every note is instant.
+- **About moves to the Kibble-481 menu** (About Kibble-481), from the ⓘ button in the
+  top bar. On Windows both are in the File menu.
+
 ## 0.14.4 — 2026-11-28
 
 - **Fixed: the first image fade in is honoured when the fades are longer than the

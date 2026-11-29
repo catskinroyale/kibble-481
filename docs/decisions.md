@@ -1066,3 +1066,24 @@ after a standard.
   same at either size; Rec. 709 SDR, H.264 (x264 at CRF 17, or the system encoder at
   60 Mb/s for 4K, 16 Mb/s for HD). The Resolve FCPXML stays a 1080p timeline (Resolve
   scales it to any project).
+
+## D41 — The output pauses when idle, so the Mac can sleep (2026-11-29)
+
+- Core Audio holds a PreventUserIdleSystemSleep assertion while any output stream runs,
+  and the engine's stream ran from launch to quit, so an open Kibble-481 stopped the Mac
+  idle-sleeping. `audio::Audio::tick` (each frame) pauses the cpal stream after
+  `IDLE_SECS` (10 s) with the transport stopped and nothing above -100 dBFS out (the
+  callback marks the last audible block); every command, through `Audio::send` or the
+  live `Tx` the MIDI thread uses, marks it wanted and starts it on the next frame. The
+  first note after a pause may come a frame late; nothing else changes.
+
+## D42 — A macOS menu bar: Preferences and About (2026-11-29)
+
+- The app menu is our own (`menu.rs`, the muda crate, macOS only): About Kibble-481,
+  Preferences… (⌘,; macOS retitles it Settings…), Services, Hide, Quit, and a Window
+  menu. Its events reach the window through a channel and a repaint. On other systems
+  the File menu carries Preferences… and About.
+- About leaves the top bar's ⓘ button for the menu, as Mac apps do.
+- Preferences (`prefs.rs`) holds app-wide settings in `Settings`. The first, **Sleep
+  priority** (`sleep_priority`, on by default, since a Mac kept awake was the complaint),
+  allows D41's idle pause; off, the output never pauses.

@@ -4,16 +4,17 @@
 //! stamped with the moment it was heard.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
 use dd_seq::engine::{Cmd, Shared};
+
+use crate::audio::Tx;
 use dd_seq::record::Take;
 use dd_seq::timeline::Msg;
 use eframe::egui;
 
 pub struct Live {
-    tx: Option<Sender<Cmd>>,
+    tx: Option<Tx>,
     shared: Option<Arc<Shared>>,
     /// The track played live.
     pub track: AtomicUsize,
@@ -24,14 +25,14 @@ pub struct Live {
 }
 
 impl Live {
-    pub fn new(tx: Option<Sender<Cmd>>, shared: Option<Arc<Shared>>, ctx: egui::Context) -> Arc<Live> {
+    pub fn new(tx: Option<Tx>, shared: Option<Arc<Shared>>, ctx: egui::Context) -> Arc<Live> {
         Arc::new(Live { tx, shared, track: AtomicUsize::new(0), take: Mutex::new(None), held: Mutex::new([0; 128]), ctx })
     }
 
     pub fn play(&self, msg: Msg) {
         let track = self.track.load(Ordering::Relaxed);
         if let Some(tx) = &self.tx {
-            let _ = tx.send(Cmd::Live(track, msg));
+            tx.send(Cmd::Live(track, msg));
         }
         if let Some(take) = self.take.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
             let t = self.shared.as_ref().map_or(0.0, |s| s.heard_now());
