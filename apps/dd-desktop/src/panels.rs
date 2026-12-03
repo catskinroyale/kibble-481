@@ -74,6 +74,29 @@ pub(crate) fn rack_strip(
     rack_strip_w(ui, t, title, help, on, crate::mixer_ui::STRIP_W, content);
 }
 
+/// The style groups (by how many each shows) laid into `n` columns in order, each column
+/// about as tall as the others: the groups' indexes in each column.
+pub(crate) fn style_columns(sizes: &[usize], n: usize) -> Vec<Vec<usize>> {
+    // (a heading counts as a row and a half)
+    let rows = |k: usize| k as f32 + 1.5;
+    let total: f32 = sizes.iter().map(|&k| rows(k)).sum();
+    let mut cols: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let (mut c, mut filled, mut done) = (0, 0.0, 0.0);
+    for (g, &k) in sizes.iter().enumerate() {
+        let left = n - c;
+        let target = (total - done) / left as f32;
+        // move on to the next column when this group fits the next one better
+        if !cols[c].is_empty() && c + 1 < n && filled + rows(k) / 2.0 > target {
+            done += filled;
+            c += 1;
+            filled = 0.0;
+        }
+        cols[c].push(g);
+        filled += rows(k);
+    }
+    cols
+}
+
 /// [`rack_strip`] at another width, for a strip holding two lists side by side.
 pub(crate) fn rack_strip_w(
     ui: &mut egui::Ui,
@@ -1262,23 +1285,46 @@ impl App {
         widgets::note(ui, egui::RichText::new(status).color(if untouched { t.text_dim } else { t.caution }).text(), "");
         ui.add_space(4.0);
         widgets::inset(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                fx_strip(ui, t, "Style", "How the composer writes. Choosing one sets its tempo", |ui| {
-                    // (a style no longer offered only while the piece is in it)
-                    let shown: Vec<Style> = Style::ALL.into_iter().filter(|s| s.offered() || r.style == *s).collect();
-                    for s in shown {
-                        let key = s.key().map_or(String::new(), |(k, m)| format!(" in {} {}", KEY_NAMES[k as usize], m.label()));
-                        let metre = s.meter().map_or(String::new(), |(a, b)| format!(" in {a}/{b}"));
-                        let help = format!("{}. Choosing it sets {} bpm{key}{metre}.", s.help(), s.tempo());
-                        if widgets::lamp_row(ui, s.label(), r.style == s, true).on_hover_text(help).clicked() && r.style != s {
-                            r.style = s;
-                            s.settle(r);
-                            new_style = Some(s);
-                        }
-                    }
-                });
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                // the styles in their groups, in as many columns as the panel has room for
                 let w = ui.available_width() - 10.0;
+                rack_strip_w(ui, t, "Style", "How the composer writes. Choosing one sets its tempo", None, w, |ui| {
+                    // (a style no longer offered only while the piece is in it)
+                    let groups: Vec<(&str, &str, Vec<Style>)> = Style::FAMILIES
+                        .iter()
+                        .map(|(name, help, styles)| {
+                            (*name, *help, styles.iter().copied().filter(|s| s.offered() || r.style == *s).collect::<Vec<_>>())
+                        })
+                        .filter(|g| !g.2.is_empty())
+                        .collect();
+                    let n = ((ui.available_width() / 118.0).floor() as usize).clamp(2, 4);
+                    let cols = style_columns(&groups.iter().map(|g| g.2.len()).collect::<Vec<_>>(), n);
+                    ui.columns(n, |c| {
+                        for (col, ui) in cols.iter().zip(c.iter_mut()) {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            for (gi, &g) in col.iter().enumerate() {
+                                let (name, help, styles) = &groups[g];
+                                if gi > 0 {
+                                    ui.add_space(6.0);
+                                }
+                                ui.label(egui::RichText::new(*name).font(t.semibold(11.0)).color(t.text_label)).on_hover_text(*help);
+                                for &s in styles {
+                                    let key =
+                                        s.key().map_or(String::new(), |(k, m)| format!(" in {} {}", KEY_NAMES[k as usize], m.label()));
+                                    let metre = s.meter().map_or(String::new(), |(a, b)| format!(" in {a}/{b}"));
+                                    let length = s.bars().map_or(String::new(), |b| format!(", {b} bars"));
+                                    let help = format!("{}. Choosing it sets {} bpm{key}{metre}{length}.", s.help(), s.tempo());
+                                    if widgets::lamp_row(ui, s.label(), r.style == s, true).on_hover_text(help).clicked() && r.style != s {
+                                        r.style = s;
+                                        s.settle(r);
+                                        new_style = Some(s);
+                                    }
+                                }
+                            }
+                        }
+                    });
+                });
                 rack_strip_w(ui, t, "Key", "The key, the mode, how busy it is, and the seed", None, w, |ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
                     ui.columns(2, |c| {
@@ -1343,6 +1389,10 @@ impl App {
             // for them together
             self.doc.project.bpm = s.tempo();
             self.doc.project.meter = s.meter_from(self.doc.project.meter);
+            // (and its length, where it is written for one: Deep Field's ten minutes)
+            if let Some(bars) = s.bars() {
+                self.doc.project.length_bars = bars;
+            }
             let key = s.key().map_or(String::new(), |(k, m)| format!(" in {} {}", KEY_NAMES[k as usize], m.label()));
             self.status = format!("{}: {}, at {} bpm{key}", s.label(), s.help(), s.tempo());
         }
@@ -2060,8 +2110,13 @@ impl App {
             self.status = format!("The sections now make {bars} bars, for {n_photos} photos");
         }
         if choose {
-            self.ask(crate::dialogs::Want::PhotoFolder, crate::dialogs::Kind::Folder, rfd::AsyncFileDialog::new());
+            self.choose_photos();
         }
+    }
+
+    /// Ask for the folder of the gallery's photos.
+    pub(crate) fn choose_photos(&mut self) {
+        self.ask(crate::dialogs::Want::PhotoFolder, crate::dialogs::Kind::Folder, rfd::AsyncFileDialog::new());
     }
 
     // ------------------------------------------------------------ transport
@@ -2358,4 +2413,22 @@ enum SectionDrag {
 fn new_block(blocks: &[Block], part: Part) -> Block {
     let bars = blocks.iter().rev().find(|b| b.part == Some(part)).map_or(8, |b| b.bars);
     Block::new(part, bars)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::style_columns;
+
+    /// The groups stay in order and the columns come out about level.
+    #[test]
+    fn style_groups_fill_columns_evenly() {
+        let sizes = [7, 4, 4, 1, 2, 2];
+        assert_eq!(style_columns(&sizes, 3), vec![vec![0], vec![1, 2], vec![3, 4, 5]]);
+        assert_eq!(style_columns(&sizes, 2), vec![vec![0, 1], vec![2, 3, 4, 5]]);
+        for n in 2..=4 {
+            let cols = style_columns(&sizes, n);
+            assert_eq!(cols.concat(), (0..sizes.len()).collect::<Vec<_>>(), "{n}");
+            assert!(cols.iter().all(|c| !c.is_empty()), "{n}: {cols:?}");
+        }
+    }
 }

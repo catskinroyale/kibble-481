@@ -2724,6 +2724,242 @@ pub fn factory() -> Vec<Patch> {
             spread: 0.5,
             ..named("Loam Drone", Category::Drone)
         },
+        // still: a pure sine and a rounded triangle-like tone on the same note, no
+        // tremolo; felt more than heard, its brightness left to the score's slow breath
+        Patch {
+            layers: [
+                Layer {
+                    saw: 0.0,
+                    sine: 1.0,
+                    lpf: 1200.0,
+                    env_amount: 0.0,
+                    amp_env: env(7.0, 6.0, 1.0, 10.0),
+                    detune: -2.0,
+                    pan: -0.2,
+                    vel_to_amp: 0.3,
+                    ..Layer::default()
+                },
+                Layer {
+                    saw: 0.0,
+                    pulse: 0.6,
+                    width: 0.5,
+                    sine: 0.5,
+                    lpf: 420.0,
+                    lpf_res: 0.04,
+                    env_amount: 0.0,
+                    key_track: 0.7,
+                    amp_env: env(9.0, 6.0, 1.0, 10.0),
+                    detune: 2.0,
+                    pan: 0.2,
+                    level: 0.55,
+                    vel_to_amp: 0.3,
+                    ..Layer::default()
+                },
+            ],
+            lfo_shape: LfoShape::Sine,
+            lfo_rate: 0.05,
+            lfo_delay: 0.0,
+            drift: 1.5,
+            spread: 0.5,
+            ..named("Still Drone", Category::Drone)
+        },
+        // tape flute pad: a tape keyboard's flutes held as a pad, a hollow breathy tone slow to speak and
+        // slow to go, a little uneven in pitch, and dark: nothing bright at all
+        Patch {
+            layers: [
+                Layer {
+                    saw: 0.0,
+                    pulse: 0.35,
+                    width: 0.5,
+                    sine: 1.0,
+                    lpf: 1100.0,
+                    lpf_res: 0.1,
+                    env_amount: 0.0,
+                    key_track: 0.5,
+                    amp_env: env(5.5, 6.0, 1.0, 7.0),
+                    detune: -4.0,
+                    pan: -0.3,
+                    vel_to_amp: 0.3,
+                    ..Layer::default()
+                },
+                Layer {
+                    saw: 0.0,
+                    noise: 0.7,
+                    sine: 0.2,
+                    hpf: 500.0,
+                    lpf: 1300.0,
+                    lpf_res: 0.45,
+                    env_amount: 0.0,
+                    key_track: 1.0,
+                    amp_env: env(6.0, 6.0, 0.9, 7.0),
+                    detune: 5.0,
+                    pan: 0.3,
+                    level: 0.3,
+                    vel_to_amp: 0.3,
+                    ..Layer::default()
+                },
+            ],
+            lfo_shape: LfoShape::Sine,
+            lfo_rate: 0.37,
+            lfo_delay: 0.0,
+            vibrato: 9.0,
+            drift: 9.0,
+            spread: 0.6,
+            ..named("Tape Flute Pad", Category::Pad)
+        },
+        // void: a sub-bass drone, a sine an octave down for its floor and a softly filtered
+        // triangle-like tone over it; the score sweeps its filter over a minute or more
+        Patch {
+            layers: [
+                Layer {
+                    octave: -1,
+                    saw: 0.0,
+                    sine: 1.0,
+                    lpf: 400.0,
+                    env_amount: 0.0,
+                    amp_env: env(9.0, 6.0, 1.0, 9.0),
+                    pan: 0.0,
+                    vel_to_amp: 0.2,
+                    ..Layer::default()
+                },
+                Layer {
+                    saw: 0.25,
+                    pulse: 0.6,
+                    width: 0.5,
+                    sine: 0.4,
+                    lpf: 300.0,
+                    lpf_res: 0.12,
+                    env_amount: 0.0,
+                    key_track: 0.6,
+                    amp_env: env(11.0, 6.0, 1.0, 9.0),
+                    detune: 3.0,
+                    pan: 0.0,
+                    level: 0.5,
+                    vel_to_amp: 0.2,
+                    ..Layer::default()
+                },
+            ],
+            lfo_shape: LfoShape::Sine,
+            lfo_rate: 0.03,
+            lfo_to_filter: 0.15,
+            lfo_delay: 0.0,
+            drift: 2.0,
+            spread: 0.4,
+            ..named("Void Drone", Category::Drone)
+        },
+        // dark glass: a polysynth's detuned saws through a heavily closed low-pass, slow to
+        // swell (eight seconds) and slower to go, glassy rather than bright
+        Patch {
+            layers: [
+                Layer {
+                    lpf: 480.0,
+                    lpf_res: 0.28,
+                    filter_env: env(9.0, 8.0, 0.8, 12.0),
+                    env_amount: 0.6,
+                    key_track: 0.6,
+                    amp_env: env(8.0, 8.0, 1.0, 9.0),
+                    detune: -7.0,
+                    pan: -0.5,
+                    vel_to_amp: 0.2,
+                    ..saw
+                },
+                Layer {
+                    lpf: 560.0,
+                    lpf_res: 0.24,
+                    filter_env: env(10.0, 8.0, 0.8, 12.0),
+                    env_amount: 0.6,
+                    key_track: 0.6,
+                    amp_env: env(9.0, 8.0, 1.0, 9.0),
+                    detune: 7.0,
+                    pan: 0.5,
+                    level: 0.85,
+                    vel_to_amp: 0.2,
+                    ..saw
+                },
+            ],
+            lfo_shape: LfoShape::Sine,
+            lfo_rate: 0.12,
+            lfo_delay: 0.0,
+            vibrato: 2.0,
+            lfo_to_filter: 0.05,
+            drift: 3.0,
+            spread: 0.9,
+            ..named("Dark Glass Pad", Category::Pad)
+        },
+        // far signal: a sine with a faint bell's overtone, fading in rather than struck and
+        // ringing a long while, a signal from far away
+        Patch {
+            layers: [
+                Layer {
+                    saw: 0.0,
+                    sine: 1.0,
+                    lpf: 4000.0,
+                    env_amount: 0.0,
+                    amp_env: env(2.5, 4.0, 0.7, 9.0),
+                    pan: -0.15,
+                    vel_to_amp: 0.4,
+                    ..Layer::default()
+                },
+                Layer {
+                    octave: 1,
+                    saw: 0.0,
+                    sine: 1.0,
+                    fm_ratio: 2.0,
+                    fm_depth: 0.25,
+                    fm_decay: 6.0,
+                    lpf: 6000.0,
+                    env_amount: 0.0,
+                    amp_env: env(3.0, 5.0, 0.3, 8.0),
+                    pan: 0.15,
+                    level: 0.2,
+                    vel_to_amp: 0.4,
+                    ..Layer::default()
+                },
+            ],
+            lfo_shape: LfoShape::Sine,
+            lfo_rate: 0.2,
+            lfo_delay: 0.0,
+            spread: 0.5,
+            ..named("Far Signal", Category::Bells)
+        },
+        // deep hum: a low, breathy resonance, noise through a narrow low band over a sine,
+        // its colour wandering slowly; no rhythm in it
+        Patch {
+            layers: [
+                Layer {
+                    saw: 0.0,
+                    noise: 1.0,
+                    hpf: 70.0,
+                    lpf: 260.0,
+                    lpf_res: 0.7,
+                    env_amount: 0.0,
+                    key_track: 1.0,
+                    amp_env: env(8.0, 6.0, 1.0, 9.0),
+                    pan: -0.3,
+                    vel_to_amp: 0.2,
+                    ..Layer::default()
+                },
+                Layer {
+                    saw: 0.0,
+                    sine: 1.0,
+                    lpf: 300.0,
+                    env_amount: 0.0,
+                    amp_env: env(10.0, 6.0, 1.0, 9.0),
+                    detune: -8.0,
+                    pan: 0.3,
+                    level: 0.35,
+                    vel_to_amp: 0.2,
+                    ..Layer::default()
+                },
+            ],
+            lfo_shape: LfoShape::Sine,
+            lfo_rate: 0.04,
+            lfo_to_filter: 0.4,
+            lfo_delay: 0.0,
+            drift: 4.0,
+            spread: 0.7,
+            ..named("Deep Hum", Category::Drone)
+        },
         Patch::default(),
     ]
 }

@@ -148,6 +148,19 @@ pub enum Style {
     /// Dorian; crickets, a breeze and vinyl dust, breathy tape-choir and filtered saw
     /// pads, a deep drifting drone, a felt piano's simple motifs and far-off nylon guitar.
     Tarn,
+    /// Soft piano over a drone, calm and spacious, a slow aerial shot over still water at
+    /// first light (D44): beatless, F Lydian; a pure low drone breathing, one warm string
+    /// pad as a haze, a felt piano's slow lines with long silences, bowed glass far off.
+    Glassmere,
+    /// Soft piano over a drone, intimate and wistful, a lamp-lit room late at night
+    /// (D44): beatless, D minor; a deep drifting drone, a breathy tape-flute pad, a close
+    /// felt piano on worn tape, simple intervals and a lone line trailing off, a cello
+    /// swell once or twice.
+    QuietHours,
+    /// A space drone score, floating in the dark between stars (D46): no pulse at 40 bpm,
+    /// D minor on the root and fifth, change over minutes: a sub drone, a breathy hum, a
+    /// dark glassy pad, starlight, faint signals, dust and a far transmission.
+    DeepField,
 }
 
 /// The sounds added to the palette for Homeward: the other styles leave them out of
@@ -155,7 +168,7 @@ pub enum Style {
 pub(crate) const HOMEWARD_SOUNDS: [&str; 5] = ["Synth Strings (FreePats)", "Viola", "Clarinet", "French Horn", "Concert Harp (FreePats)"];
 
 impl Style {
-    pub const ALL: [Style; 20] = [
+    pub const ALL: [Style; 23] = [
         Style::Nocturne,
         Style::Pursuit,
         Style::Blackout,
@@ -176,7 +189,42 @@ impl Style {
         Style::Mantra,
         Style::Canopy,
         Style::Tarn,
+        Style::Glassmere,
+        Style::QuietHours,
+        Style::DeepField,
     ];
+
+    /// The styles grouped by kind, in the order the Score tab shows them: (name, what
+    /// they share, the styles). Every style is in exactly one.
+    pub const FAMILIES: [(&'static str, &'static str, &'static [Style]); 6] = [
+        (
+            "City noir",
+            "The neon-noir scores: rain-soaked streets, synth brass, bells and a lone lead",
+            &[Style::Nocturne, Style::Pursuit, Style::Blackout, Style::Momento, Style::Noir, Style::Overcity, Style::Vigil],
+        ),
+        (
+            "Orchestral",
+            "A theme carried by strings, woodwinds, horns and piano, to a cadence",
+            &[Style::Homeward, Style::Return, Style::Chamber, Style::Derelict],
+        ),
+        (
+            "Electronic",
+            "Synthesisers, sequencers, loops and worn tape, most with a beat",
+            &[Style::Nebula, Style::Orbit, Style::Cinder, Style::Filmstrip],
+        ),
+        (
+            "Drone",
+            "Built on a drone that never stops: deep, luminous, turning or adrift in space",
+            &[Style::Strata, Style::Lumen, Style::Mantra, Style::DeepField],
+        ),
+        ("Pastoral", "Beatless and warm, outdoors: field sounds, soft pads, keys and a drone", &[Style::Canopy, Style::Tarn]),
+        ("Piano & drone", "Beatless and sparse: a single piano line over a drone, little else", &[Style::Glassmere, Style::QuietHours]),
+    ];
+
+    /// The group it is shown in.
+    pub fn family(self) -> &'static str {
+        Style::FAMILIES.iter().find(|f| f.2.contains(&self)).map_or("", |f| f.0)
+    }
 
     /// Whether the interface offers it: Lumen and Mantra are written still (a piece saved
     /// in one opens and plays as it was) but no longer offered (D31).
@@ -206,6 +254,9 @@ impl Style {
             Style::Mantra => "Mantra",
             Style::Canopy => "Canopy",
             Style::Tarn => "Tarn",
+            Style::Glassmere => "Glassmere",
+            Style::QuietHours => "Quiet Hours",
+            Style::DeepField => "Deep Field",
         }
     }
 
@@ -260,6 +311,15 @@ impl Style {
             Style::Tarn => {
                 "Warm, nostalgic and wistful, golden hour over a quiet lake, beatless: crickets, a breeze and vinyl dust, breathy tape-choir and filtered saw pads, a deep drone drifting slightly, a felt piano's simple motifs with long pauses, far-off nylon guitar, in A Dorian"
             }
+            Style::Glassmere => {
+                "Calm, spacious and quietly cinematic, a slow aerial shot over still water at first light, beatless: a pure low drone felt more than heard, breathing slowly, one soft string-machine pad as a haze, a close felt piano's slow lines of two or three notes with long silences, drifting rather than resolving, into a big airy hall; bowed glass far off once or twice, in F Lydian"
+            }
+            Style::QuietHours => {
+                "Intimate, tender and a little wistful, a lamp-lit room late at night, beatless: a deep analogue drone drifting slowly, a dark, breathy tape-flute pad, a very close felt piano on worn tape playing simple intervals and a lone line with a lot of space, a few notes late, phrases trailing off; a low cello swell once or twice, in D minor"
+            }
+            Style::DeepField => {
+                "Floating in the dark between stars, quiet, weightless and soothing, a space drone score with no pulse that changes over minutes (ten of them): a deep sub drone with its fifth fading in and out, a breathy hum far down, a dark glassy pad swelling in and dissolving, distant starlight, faint signals far apart, cosmic dust, and now and then a far transmission gliding, in D minor on the root and fifth"
+            }
             Style::Chamber => {
                 "A chamber orchestra in a dark, sci-fi noir: a ticking pizzicato, the theme on a clarinet, then a solo violin, a horn and celesta, over a glass drone and a sub like a heartbeat; strings in octaves at the climax, a minor-major ninth to end"
             }
@@ -289,6 +349,9 @@ impl Style {
             Style::Mantra => 72.0,
             Style::Canopy => 60.0,
             Style::Tarn => 54.0,
+            Style::Glassmere => 58.0,
+            Style::QuietHours => 52.0,
+            Style::DeepField => 40.0,
         }
     }
 
@@ -300,6 +363,9 @@ impl Style {
             Style::Orbit => Some((9, Mode::Aeolian)),
             Style::Canopy => Some((2, Mode::Lydian)),
             Style::Tarn => Some((9, Mode::Dorian)),
+            Style::Glassmere => Some((5, Mode::Lydian)),
+            Style::QuietHours => Some((2, Mode::Aeolian)),
+            Style::DeepField => Some((2, Mode::Aeolian)),
             _ => None,
         }
     }
@@ -322,6 +388,15 @@ impl Style {
         }
         if let Some(m) = self.mode() {
             r.mode = m;
+        }
+    }
+
+    /// The length it is written for, if any, which choosing it sets: Deep Field's ten
+    /// minutes.
+    pub fn bars(self) -> Option<u32> {
+        match self {
+            Style::DeepField => Some(crate::deep_field::BARS),
+            _ => None,
         }
     }
 
@@ -379,6 +454,11 @@ impl Style {
             // (Canopy's and Tarn's four bars a chord)
             Style::Canopy => (16.0, 4),
             Style::Tarn => (17.8, 4),
+            // (Glassmere's and Quiet Hours' four bars a chord)
+            Style::Glassmere => (16.5, 4),
+            Style::QuietHours => (18.5, 4),
+            // (Deep Field's eight bars a chord, about 48 s)
+            Style::DeepField => (48.0, 8),
         }
     }
 }
@@ -588,7 +668,10 @@ fn chords(r: &Recipe, p: &Project, chord_ticks: u32, end: u32) -> Vec<Chord> {
         | Style::Lumen
         | Style::Mantra
         | Style::Canopy
-        | Style::Tarn => *rng.pick(&ROMANTIC),
+        | Style::Tarn
+        | Style::Glassmere
+        | Style::QuietHours
+        | Style::DeepField => *rng.pick(&ROMANTIC),
     };
     // (Noir's sits a little low, under a voice)
     let centre = match r.style {
@@ -669,7 +752,10 @@ fn chords(r: &Recipe, p: &Project, chord_ticks: u32, end: u32) -> Vec<Chord> {
             | Style::Lumen
             | Style::Mantra
             | Style::Canopy
-            | Style::Tarn => {
+            | Style::Tarn
+            | Style::Glassmere
+            | Style::QuietHours
+            | Style::DeepField => {
                 vec![a, b, c]
             }
         };
@@ -802,6 +888,15 @@ pub fn default_plan_for(r: &Recipe, bpm: f64, meter: (u32, u32), bars: u32) -> V
     if style == Style::Tarn {
         return crate::tarn::plan(bars);
     }
+    if style == Style::Glassmere {
+        return crate::glassmere::plan(bars);
+    }
+    if style == Style::QuietHours {
+        return crate::quiet_hours::plan(bars);
+    }
+    if style == Style::DeepField {
+        return crate::deep_field::plan(bars);
+    }
     if style == Style::Overcity && bars >= cb * 5 {
         // a long breath first, the theme, its development, the great swell, and dissolving
         let intro = if bars >= cb * 8 { cb * 2 } else { cb };
@@ -901,6 +996,9 @@ pub fn random_plan(r: &Recipe, bpm: f64, meter: (u32, u32), bars: u32) -> Vec<(P
                     | Style::Mantra
                     | Style::Canopy
                     | Style::Tarn
+                    | Style::Glassmere
+                    | Style::QuietHours
+                    | Style::DeepField
                     | Style::Vigil
             ) {
                 1.0
@@ -1049,6 +1147,18 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
             ["Golden", "Still", "Late", "Amber", "Quiet", "Long", "Low", "Faded", "Warm", "Evening"],
             ["Tarn", "Shallows", "Reeds", "Jetty", "Ripples", "Shore", "Boathouse", "Dusk", "Inlet", "Pines"],
         ),
+        Style::Glassmere => (
+            ["First", "Pale", "Still", "Open", "Early", "Silver", "Distant", "Clear", "Slow", "Morning"],
+            ["Water", "Light", "Mere", "Horizon", "Mist", "Estuary", "Crossing", "Glass", "Tide", "Shoreline"],
+        ),
+        Style::DeepField => (
+            ["Deep", "Distant", "Silent", "Far", "Dark", "Slow", "Weightless", "Outer", "Faint", "Long"],
+            ["Field", "Signal", "Drift", "Light", "Dust", "Orbit", "Horizon", "Nebula", "Expanse", "Starlight"],
+        ),
+        Style::QuietHours => (
+            ["Quiet", "Late", "Small", "Last", "Lamplit", "Soft", "Unsent", "Slow", "Half", "Empty"],
+            ["Hours", "Room", "Lamp", "Letter", "Window", "Embers", "Hallway", "Curtain", "Chair", "Goodnight"],
+        ),
         Style::Orbit => (
             ["Slow", "Turning", "Still", "Distant", "Glass", "Silent", "Endless", "Pale", "Hidden", "Quiet"],
             ["Orbit", "Mechanism", "Pendulum", "Lighthouse", "Spiral", "Observatory", "Clockwork", "Tide", "Carousel", "Satellite"],
@@ -1094,11 +1204,14 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         return finish(p, r);
     }
 
-    // and Canopy and Tarn theirs (in Lydian and Dorian)
-    if matches!(style, Style::Canopy | Style::Tarn) {
+    // and Canopy, Tarn, Glassmere and Quiet Hours theirs (in Lydian, Dorian, Lydian, minor)
+    if matches!(style, Style::Canopy | Style::Tarn | Style::Glassmere | Style::QuietHours | Style::DeepField) {
         let r = &Recipe { mode: style.mode().unwrap_or(r.mode), ..*r };
         match style {
             Style::Canopy => crate::canopy::write(&mut p, r, &secs, density),
+            Style::Glassmere => crate::glassmere::write(&mut p, r, &secs, density),
+            Style::QuietHours => crate::quiet_hours::write(&mut p, r, &secs, density),
+            Style::DeepField => crate::deep_field::write(&mut p, r, &secs, density),
             _ => crate::tarn::write(&mut p, r, &secs, density),
         }
         return finish(p, r);
@@ -1125,6 +1238,7 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
             .filter(|a| !crate::vigil::VIGIL_SOUNDS.contains(&a.label))
             .filter(|a| !crate::strata::DRONE_SOUNDS.contains(&a.label))
             .filter(|a| !crate::canopy::PASTORAL_SOUNDS.contains(&a.label))
+            .filter(|a| !crate::deep_field::DEEP_FIELD_SOUNDS.contains(&a.label))
             .collect();
         let w: Vec<f64> = match style {
             Style::Nocturne => (0..alts.len()).map(|i| if i == 0 { 3.0 } else { 1.0 }).collect(),
@@ -1171,7 +1285,10 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         | Style::Lumen
         | Style::Mantra
         | Style::Canopy
-        | Style::Tarn => [1.0, 0.0, 0.0],
+        | Style::Tarn
+        | Style::Glassmere
+        | Style::QuietHours
+        | Style::DeepField => [1.0, 0.0, 0.0],
     };
     fx.space = [Space::Noir, Space::Cathedral, Space::BlackHole][snd.weighted(&halls)];
     // an echo of about 0.6 s
@@ -1210,7 +1327,10 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         | Style::Lumen
         | Style::Mantra
         | Style::Canopy
-        | Style::Tarn => (-4.0, -3.0, 0.0, 0.0),
+        | Style::Tarn
+        | Style::Glassmere
+        | Style::QuietHours
+        | Style::DeepField => (-4.0, -3.0, 0.0, 0.0),
     };
     let t_brass = add(Role::Brass, brass, Strip { reverb: 0.5, ensemble: true, gain_db: -3.0, ..s });
     let t_pad = add(pad_role, pad, Strip { reverb: 0.6, ensemble: true, gain_db: -6.0, ..s });
@@ -1614,7 +1734,10 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         | Style::Lumen
         | Style::Mantra
         | Style::Canopy
-        | Style::Tarn => {}
+        | Style::Tarn
+        | Style::Glassmere
+        | Style::QuietHours
+        | Style::DeepField => {}
     }
     for c in chords.iter().filter(|c| style == Style::Nocturne && matches!(part_at(c.start), Part::Swell | Part::NightShift)) {
         let k = near(c.root_pc, 45);
@@ -1733,7 +1856,10 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         | Style::Lumen
         | Style::Mantra
         | Style::Canopy
-        | Style::Tarn => {
+        | Style::Tarn
+        | Style::Glassmere
+        | Style::QuietHours
+        | Style::DeepField => {
             vec![&[4.0], &[6.0, 2.0]]
         }
     };
@@ -2162,7 +2288,10 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         | Style::Lumen
         | Style::Mantra
         | Style::Canopy
-        | Style::Tarn => {}
+        | Style::Tarn
+        | Style::Glassmere
+        | Style::QuietHours
+        | Style::DeepField => {}
     }
     if style == Style::Noir {
         // told in music alone: no rain, hum, neon or thunder
@@ -2219,7 +2348,10 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         | Style::Lumen
         | Style::Mantra
         | Style::Canopy
-        | Style::Tarn => {}
+        | Style::Tarn
+        | Style::Glassmere
+        | Style::QuietHours
+        | Style::DeepField => {}
     }
     if style == Style::Nocturne && density > 0.2 {
         // a heartbeat from halfway through a swell, and all through a night shift, where
@@ -3646,6 +3778,16 @@ pub fn resize(p: &mut Project, old_bars: u32, new_bars: u32) {
 
 #[cfg(test)]
 mod tests {
+    /// Every style is in one group, once.
+    #[test]
+    fn every_style_has_one_family() {
+        for s in Style::ALL {
+            let n = Style::FAMILIES.iter().filter(|f| f.2.contains(&s)).count();
+            assert_eq!(n, 1, "{s:?} is in {n} groups");
+        }
+        assert_eq!(Style::FAMILIES.iter().map(|f| f.2.len()).sum::<usize>(), Style::ALL.len());
+    }
+
     use super::*;
     use crate::fonts::FontBank;
     use crate::timeline::Timeline;
@@ -3992,6 +4134,9 @@ mod tests {
                     | Style::Mantra
                     | Style::Canopy
                     | Style::Tarn
+                    | Style::Glassmere
+                    | Style::QuietHours
+                    | Style::DeepField
             )
         }) {
             for seed in 0..60 {

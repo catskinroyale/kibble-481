@@ -1095,6 +1095,8 @@ mod tests {
                     | Style::Mantra
                     | Style::Canopy
                     | Style::Tarn
+                    | Style::Glassmere
+                    | Style::QuietHours
             )
         }) {
             for seed in 0..20 {

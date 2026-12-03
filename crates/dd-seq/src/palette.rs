@@ -158,6 +158,8 @@ pub fn alternatives(role: Role) -> Vec<Alt> {
             gm("Voice Oohs", 53, 0.7),
             synth("Breath Choir", 6.9),
             synth("Amber Pad", 3.3),
+            synth("Tape Flute Pad", 4.1),
+            synth("Dark Glass Pad", 9.4),
             preset("Warm Analog Pad", AMBIENT_FONT, 0, 88, -0.6),
             preset("Airy Choir", AMBIENT_FONT, 0, 91, 0.8),
             preset("Glass Pad", AMBIENT_FONT, 0, 89, 1.3),
@@ -236,6 +238,7 @@ pub fn alternatives(role: Role) -> Vec<Alt> {
             gm("Vibraphone", 11, 4.0),
             gm("Tubular Bells", 14, 2.0),
             font("Tubular Bells (FreePats)", "FreePats-TubularBells.sf2", -4.0, false),
+            synth("Far Signal", -1.3),
         ],
         Role::Pluck => vec![
             gm("Koto", 107, 0.0),
@@ -282,6 +285,9 @@ pub fn alternatives(role: Role) -> Vec<Alt> {
             synth("Buzz Drone", 1.3),
             synth("Meadow Drone", -0.5),
             synth("Loam Drone", 0.7),
+            synth("Still Drone", -1.5),
+            synth("Void Drone", 1.8),
+            synth("Deep Hum", 8.8),
         ],
         Role::City => vec![Alt { label: "City FX", source: Source::Kit(KitKind::CityFx), trim_db: 0.0, bundled: true }],
         Role::Drums => vec![

@@ -450,9 +450,11 @@ impl App {
 
         // scroll and zoom
         let hover = ui.input(|i| i.pointer.hover_pos());
+        // only when the roll is what's under the pointer, not a window over it
         if let Some(hp) = hover
             && full.contains(hp)
             && hp.x > grid_left
+            && ui.ctx().layer_id_at(hp).is_none_or(|l| l == ui.layer_id())
         {
             let (scroll, zoom, mods) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.modifiers));
             let pivot = self.roll.x0 + ((hp.x - grid_left) / self.roll.ppt) as f64;

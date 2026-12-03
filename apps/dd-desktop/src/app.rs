@@ -188,6 +188,7 @@ pub struct App {
     pub(crate) status: String,
     pub(crate) about: crate::about::About,
     pub(crate) prefs: crate::prefs::Prefs,
+    pub(crate) guide: crate::guide::Guide,
     #[cfg(target_os = "macos")]
     menu: Option<crate::menu::MacMenu>,
     /// The pane reordering the gallery's photos, while it's open.
@@ -271,6 +272,7 @@ impl App {
             status: String::new(),
             about: Default::default(),
             prefs: Default::default(),
+            guide: Default::default(),
             #[cfg(target_os = "macos")]
             menu: crate::menu::MacMenu::install(&cc.egui_ctx),
             reorder: None,
@@ -336,6 +338,7 @@ impl App {
             }
             app.about.open = snap.wants("about");
             app.prefs.open = snap.wants("prefs");
+            app.guide.open = snap.wants("guide");
             if snap.wants("inout") {
                 let g = &mut app.doc.gallery;
                 (g.transition, g.outro_bars, g.fade_in, g.fade_out, g.first_fade_in) =
@@ -379,6 +382,9 @@ impl App {
                 ("strata", dd_seq::compose::Style::Strata),
                 ("canopy", dd_seq::compose::Style::Canopy),
                 ("tarn", dd_seq::compose::Style::Tarn),
+                ("glassmere", dd_seq::compose::Style::Glassmere),
+                ("quiet", dd_seq::compose::Style::QuietHours),
+                ("deepfield", dd_seq::compose::Style::DeepField),
             ] {
                 if snap.wants(w)
                     && let Some(r) = &mut app.doc.project.recipe
@@ -387,6 +393,9 @@ impl App {
                     style.settle(r);
                     app.doc.project.bpm = style.tempo();
                     app.doc.project.meter = style.meter_from(app.doc.project.meter);
+                    if let Some(bars) = style.bars() {
+                        app.doc.project.length_bars = bars;
+                    }
                 }
             }
             if snap.wants("volume") {
@@ -1183,13 +1192,16 @@ impl App {
         let typing = ctx.memory(|m| m.focused().is_some());
         let events = ctx.input(|i| i.events.clone());
         let cmd = egui::Modifiers::COMMAND;
-        if ctx.input_mut(|i| i.consume_key(cmd | egui::Modifiers::SHIFT, egui::Key::S)) {
-            self.save(true);
-        } else if ctx.input_mut(|i| i.consume_key(cmd, egui::Key::S)) {
-            self.save(false);
-        }
-        if ctx.input_mut(|i| i.consume_key(cmd, egui::Key::O)) {
-            self.open();
+        // on macOS the menu bar's File menu has these keys
+        if !self.native_menu() {
+            if ctx.input_mut(|i| i.consume_key(cmd | egui::Modifiers::SHIFT, egui::Key::S)) {
+                self.save(true);
+            } else if ctx.input_mut(|i| i.consume_key(cmd, egui::Key::S)) {
+                self.save(false);
+            }
+            if ctx.input_mut(|i| i.consume_key(cmd, egui::Key::O)) {
+                self.open();
+            }
         }
         if typing {
             return;
@@ -1233,6 +1245,46 @@ impl App {
                     let (_, k) = self.qwerty_down.remove(i);
                     self.play_live(Msg::Off(k));
                 }
+            }
+        }
+    }
+
+    /// Whether the macOS menu bar is up (and has the File menu's keys).
+    fn native_menu(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        return self.menu.is_some();
+        #[cfg(not(target_os = "macos"))]
+        false
+    }
+
+    /// Do what was chosen in the macOS menu bar, and keep its recent files current.
+    #[cfg(target_os = "macos")]
+    fn menu_actions(&mut self) {
+        use crate::menu::Action;
+        let Some(menu) = &mut self.menu else { return };
+        menu.set_recent(&self.recent);
+        for action in menu.take() {
+            match action {
+                Action::About => self.about.open = true,
+                Action::Preferences => self.prefs.open = true,
+                Action::Guide => self.guide.open = true,
+                Action::NewPiece(sections) => self.new_piece(sections),
+                Action::NewDoc(demo) => self.new_doc(demo),
+                Action::Open => self.open(),
+                Action::OpenRecent(n) => {
+                    if let Some(p) = self.recent.get(n).cloned() {
+                        self.open_path(p);
+                    }
+                }
+                Action::AddMidi => self.merge_midi(),
+                Action::Photos => self.choose_photos(),
+                Action::Save => self.save(false),
+                Action::SaveAs => self.save(true),
+                Action::ExportMidi => self.save_midi(),
+                Action::ExportWav => self.export_wav(),
+                Action::ExportStems => self.export_stems(),
+                Action::ExportResolve => self.export_resolve(),
+                Action::ExportVideo(size) => self.export_video(size),
             }
         }
     }
@@ -1302,6 +1354,10 @@ impl App {
                     if ui.button(format!("About {}", crate::theme::APP_NAME)).clicked() {
                         ui.close();
                         self.about.open = true;
+                    }
+                    if ui.button(format!("{} Guide", crate::theme::APP_NAME)).clicked() {
+                        ui.close();
+                        self.guide.open = true;
                     }
                 }
             });
@@ -1555,14 +1611,10 @@ impl eframe::App for App {
             .show(ui, |ui| self.roll_ui(ui));
         self.poll_update_check();
         #[cfg(target_os = "macos")]
-        for action in self.menu.as_ref().map(|m| m.take()).unwrap_or_default() {
-            match action {
-                crate::menu::Action::About => self.about.open = true,
-                crate::menu::Action::Preferences => self.prefs.open = true,
-            }
-        }
+        self.menu_actions();
         self.about.show(&ctx, &self.update, &mut self.settings.check_updates, &self.fonts);
         self.prefs.show(&ctx, &mut self.settings);
+        self.guide.show(&ctx);
         if let Some(r) = &mut self.reorder
             && let Some(done) = r.show(&ctx)
         {

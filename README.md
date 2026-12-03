@@ -6,7 +6,7 @@ A synthesiser and sequencer in one window, for writing neon-noir film scores in 
 rain on dark streets, sagging polysynth brass, bells falling like water, a lone sax at
 3 a.m. You play it, record it, edit it on a piano roll, mix it, and hand the soundtrack
 and a gallery of your photos to DaVinci Resolve as a ready-made timeline, or as a
-finished HD video.
+finished HD or 4K video.
 
 ```sh
 cargo run --release -p dd-desktop        # the app
@@ -77,7 +77,10 @@ fill it. Set the key and
 mode (minor, Dorian, Phrygian, harmonic minor), the seed (◀ ▶ to step through) and the
 density in the Score tab; the same settings always write the same piece.
 
-There are eighteen **styles**, each playing the same kinds of section its own way, all
+There are twenty-one **styles**, in six groups in the Score tab (City noir: Nocturne to
+Vigil; Orchestral: Homeward, Return, Chamber, Derelict; Electronic: Nebula, Orbit,
+Cinder, Filmstrip; Drone: Strata, Deep Field; Pastoral: Canopy, Tarn; Piano & drone: Glassmere,
+Quiet Hours), each playing the same kinds of section its own way, all
 with the built-in synth, kits and bundled SoundFonts (nothing extra to download):
 
 - **Nocturne** (66 bpm): the slow, rain-soaked ballad described above.
@@ -275,6 +278,42 @@ with the built-in synth, kits and bundled SoundFonts (nothing extra to download)
   off plucks a slow broken chord now and then. A wide cloud of reverb, a long echo and
   worn tape. About -16.8 LUFS. Its tracks: Crickets, Breeze, Vinyl & Tape, Drone, Tape
   Choir, Amber Pad, Felt Piano and Nylon Guitar.
+- **Glassmere** (58 bpm, F Lydian): soft piano over a drone, calm, spacious and quietly
+  cinematic, a slow aerial shot over still water at first light; no beat, no field
+  sounds. A pure low drone of sine and triangle on the root (the new **Still Drone**),
+  the fifth now and then, felt more than heard, its filter breathing over about forty
+  seconds; one warm string-machine pad (Dawn Strings, slow to swell, dulled, no shimmer)
+  low behind everything as a haze; and a close, soft felt piano playing slow lines of two
+  or three notes that come back a little changed, now and then an open fifth or octave,
+  with two to four bars of silence between, ringing and overlapping a little, each note
+  a touch early or late, often ending a step off the chord rather than resolving. A
+  heavy, airy hall with a long pre-delay; once or twice at the height, a far-off high note
+  of bowed glass. About -18 LUFS. Its tracks: Drone, Haze, Felt Piano and Glass.
+- **Quiet Hours** (52 bpm, D minor): soft piano over a drone, intimate, tender and a
+  little wistful, a lamp-lit room late at night; no beat, no field sounds. A deep, warm
+  analogue drone on the root drifting slowly in pitch (Loam Drone), more present than
+  Glassmere's; a breathy tape-flute pad (the new **Tape Flute Pad**: slow to speak and to
+  go, a little uneven in pitch, dark) entering almost unnoticed; and a very close felt
+  piano in the middle register playing simple intervals (a third or fifth over the root,
+  broken or together) and a lone line, with a lot of space, a quarter of its notes
+  landing late, phrases trailing off (the last note often left out, or softest); worn
+  tape wobbles it and warms it. Once or twice, a low cello swell. About -20 LUFS (quiet, as
+  Noir is). Its tracks: Drone, Tape Flutes, Felt Piano and Cello.
+- **Deep Field** (40 bpm with no pulse, D minor; choosing it sets 100 bars, ten minutes):
+  a space drone score, floating in the dark between stars, quiet, weightless and
+  soothing, changing over minutes rather than bars, for sleep, focus or the background.
+  A deep sub drone on the root (the new **Void Drone**: a sine under a softly filtered
+  triangle), its filter swept over about seventy seconds, the fifth fading in and out
+  beneath it over a few minutes; a low breathy hum (the new **Deep Hum**) whose colour
+  wanders; a dark, glassy pad of detuned saws behind a closed filter (the new **Dark
+  Glass Pad**: eight seconds to swell, longer to dissolve) on open, suspended chords that
+  never resolve, eight bars (48 s) each, overlapping; an airy choir far above, very low,
+  like starlight; faint signals (the new **Far Signal**, a sine that fades in): a single
+  note or a fifth 20 to 70 seconds apart, never on a grid; glass grains as dust, dulled
+  and drowned in a vast reverb with a slow, smooth shimmer; and once every three to five
+  minutes a far transmission, a tone gliding into its note over half a minute. Every
+  drone is one note from first to last; nothing is struck. About -17 LUFS. Its tracks:
+  Drone, Depth, Hum, Glass Pad, Starlight, Signals, Dust and Transmission.
 
 Choosing a style sets the tempo it suits (change it after if you like) and, unless **New
 seeds keep my sounds and mix** is on, the sounds it is written for. 🎲 New piece and New
@@ -591,6 +630,15 @@ kibble-481-cli patches | fonts
 SoundFonts. After changing dependencies, `./tools/gen_licenses.py` rewrites the About
 window's list of third-party crates and their licences (a test checks it matches
 `Cargo.lock`).
+
+## The menus
+
+On a Mac, the menu bar's **File** menu has new pieces, **Open…** (⌘O), **Open Recent**,
+**Add Tracks from a MIDI File…**, **Choose the Gallery's Photos…**, **Save** (⌘S), **Save
+As…** (⇧⌘S) and **Export** (MIDI, WAV, stems, the Resolve package, HD and 4K video), the
+same as the window's own **File** and **Export** menus. **Help › Kibble-481 Guide** (⇧⌘?;
+on Windows, in the File menu) opens the Guide: these pages on composing, the instrument,
+playing, editing, mixing, exporting, Preferences and About, read in the app.
 
 ## Preferences
 

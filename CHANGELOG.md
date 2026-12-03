@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.14.6 — 2026-12-03
+
+- **Deep Field**, a space drone score: floating in the dark between stars, quiet and
+  soothing, with no pulse (40 bpm) and change over minutes, for sleep, focus or the
+  background. Choosing it sets ten minutes (100 bars). A sub drone with its fifth
+  fading in and out, a breathy hum, a dark glassy pad on suspended chords, faint
+  starlight, far-off signals with long gaps, cosmic dust in a slowly shimmering reverb,
+  and a far transmission every few minutes. In D minor, mostly on the root and fifth.
+- **Four new sounds** for it: Void Drone, Deep Hum, Dark Glass Pad and Far Signal.
+- **A style can set the length**: Deep Field's ten minutes, as a style sets its tempo.
+- **Two new styles, soft piano over a drone**, beatless, with no percussion and no field
+  sounds:
+  - **Glassmere** (58 bpm, F Lydian): calm and spacious, still water at first light. A
+    pure low drone breathing slowly, one warm string pad as a haze, a close felt piano's
+    slow two- and three-note lines with long silences in a big airy hall, and bowed glass
+    far off once or twice.
+  - **Quiet Hours** (52 bpm, D minor): intimate and wistful, a lamp-lit room late at
+    night. A deep drifting drone, a dark breathy tape-flute pad, a very close felt piano
+    on worn tape, simple intervals and a lone line trailing off, a few notes late, and a
+    low cello swell once or twice.
+- **The Score tab's styles in groups**: City noir, Orchestral, Electronic, Drone,
+  Pastoral and Piano & drone (hover a group's name for what its styles share), laid out
+  in columns across the whole panel (two, or up to four as it widens), with Key below.
+- **Two new sounds**: Still Drone (a pure sine and triangle) and Tape Flute Pad (breathy
+  tape flutes held as a pad).
+- **Fixed: scrolling over a window scrolled the piano roll too.** Scrolling About (or
+  any window or menu over the roll) moved the roll underneath; the roll now scrolls only
+  when it is what's under the pointer.
+- **The Guide** (Help › Kibble-481 Guide, ⇧⌘?; elsewhere in the File menu): how to use
+  Kibble-481, in the app. The README's sections on composing, the instrument, playing,
+  editing, mixing, exporting, the menus, Preferences and About, with a contents list.
+- **A File menu in the Mac's menu bar**: new pieces, Open… (⌘O), Open Recent, adding
+  tracks from a MIDI file, choosing the gallery's photos, Save (⌘S), Save As… (⇧⌘S) and
+  Export (MIDI, WAV, stems, the Resolve package, HD and 4K video). The window's own File
+  and Export menus stay for now.
+
 ## 0.14.5 — 2026-11-29
 
 - **Fixed: Kibble-481 no longer keeps the Mac awake.** Its sound output ran all the time,

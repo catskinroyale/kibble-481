@@ -28,7 +28,7 @@ use crate::strata::Chord;
 
 /// The sounds added to the palette for Canopy and Tarn: the other styles leave them out
 /// of their choosing, so every recipe they had still sounds as it did.
-pub(crate) const PASTORAL_SOUNDS: [&str; 12] = [
+pub(crate) const PASTORAL_SOUNDS: [&str; 14] = [
     "Dawn Strings",
     "Breath Choir",
     "Amber Pad",
@@ -41,6 +41,9 @@ pub(crate) const PASTORAL_SOUNDS: [&str; 12] = [
     "Synth Strings 3",
     "Chorused EP",
     "Bell Tine EP",
+    // (and for Glassmere and Quiet Hours, D44)
+    "Still Drone",
+    "Tape Flute Pad",
 ];
 
 /// The app's own synthesised font, which has the warm analogue pad.

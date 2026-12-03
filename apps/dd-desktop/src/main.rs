@@ -5,6 +5,7 @@ mod about;
 mod app;
 mod audio;
 mod dialogs;
+mod guide;
 mod live;
 #[cfg(target_os = "macos")]
 mod menu;

@@ -1087,3 +1087,128 @@ after a standard.
 - Preferences (`prefs.rs`) holds app-wide settings in `Settings`. The first, **Sleep
   priority** (`sleep_priority`, on by default, since a Mac kept awake was the complaint),
   allows D41's idle pause; off, the output never pauses.
+
+## D43 — The Guide, and a File menu in the macOS menu bar (2026-11-29)
+
+- The Guide (`guide.rs`, Help › Kibble-481 Guide, ⇧⌘?; the File menu elsewhere) shows
+  the README's sections about using the app, read at build time: one text to keep, so the
+  guide can't drift from the README. A small reader turns paragraphs, list items,
+  subheadings, **bold** and `code` into egui text; code blocks are left out. A test fails
+  if a section it wants is renamed.
+- The macOS menu bar gains File: what the window's File and Export menus hold, plus
+  choosing the gallery's photos, with Open Recent rebuilt when the recent files change.
+  ⌘O, ⌘S and ⇧⌘S belong to the menu there (the window's own handling of them is off on
+  macOS, so nothing happens twice). The window's File and Export menus stay for now; what
+  to keep in both is a later decision.
+- The roll takes scroll and zoom only when its layer is the one under the pointer, so a
+  window (About, the Guide) or a menu over it scrolls alone.
+
+## D44 — Glassmere and Quiet Hours: two soft piano and drone scores (2026-12-01)
+
+Two briefs, both sparse and beatless around a single piano line over a drone, with no
+percussion, no field recordings and very little ornament. **Open Water**: calm, spacious,
+quietly cinematic, a slow aerial shot over still water at first light; about 58 bpm, E♭
+major or F Lydian; one soft warm string-machine pad (4 s attack, long release, light
+chorus, low, no shimmer); a pure low sine-and-triangle drone on the root with the fifth now
+and then, its filter breathing over about 40 s; a close, felted solo piano in slow single
+notes and the odd open fifth or octave, two- or three-note motifs repeating with small
+changes and long silences; heavy airy reverb with a long pre-delay; optionally a far-off
+high note once or twice; notes ringing and overlapping, no regular rhythm, phrases
+drifting rather than resolving. **Quiet Hours**: intimate, reflective, a lamp-lit room
+late at night; about 50-54 bpm, D minor or A Dorian; a breathy tape-flute pad slightly
+uneven in pitch, very long attack and release, low-passed; a deep warm analogue drone
+on the root with slow pitch drift, a touch more present; a very close upright or felt
+piano, slow simple intervals and a lone line in the middle register, tape wobble and
+saturation; optionally a low cello swell once or twice; phrases trailing off, a few
+notes late.
+
+- **Names**: the first is called **Glassmere**, since "Open Water" is a film's title
+  (D3). Quiet Hours keeps its name.
+- **Keys**: F Lydian (the Lydian Canopy brought in; there is no major mode) and D minor
+  (A Dorian is Tarn's key, so the minor keeps them apart). Set by `Style::key`, as
+  Canopy's and Tarn's are.
+- **New patches**: Still Drone (a sine, and a rounded pulse-and-sine through 420 Hz, on
+  the same note, no tremolo, slow 7-9 s attack; the 40 s breath is CC74 from the score)
+  and Tape Flute Pad (sine and a hollow pulse through 1.1 kHz, a resonant band of
+  breath, 5.5-6 s attack, 7 s release, 9 cents of 0.37 Hz vibrato and 9 of drift; the
+  older Tape Flutes is a lead). Both are palette alternatives, level-matched (trims
+  -1.5 and +4.1 dB), and in `canopy::PASTORAL_SOUNDS`, so no other style chooses them.
+- **Glassmere** (`glassmere.rs`): four bars a chord over I add9 or maj7, the major II,
+  vi7, iii7, V add9. The piano plays one of the seed's three phrases (`canopy::phrases`),
+  one most often, a note moved a step or the last left off now and then; nearly half
+  end a scale step above the chord; each note 1/8 beat early to 1/6 late; after each,
+  two to four bars of silence. The glass (GM Bowed Glass) is one or two three-bar notes
+  in the Night shift, swelling in and out on CC11. Cloud reverb at 0.9 with pre-delay
+  0.45 (about 110 ms extra), tape at 0.12.
+- **Quiet Hours** (`quiet_hours.rs`): four bars a chord over i add9, VI maj7, III, VII,
+  iv7, v. A third of the piano's turns are an interval, the rest a phrase whose last note
+  is often dropped; a quarter of notes are 1/8 to 1/3 of a beat late; the piano wobbles by
+  pitch bend while it rings (`canopy::wobble`, 9 cents) under tape at 0.5. The cello
+  (GM) swells once or twice, three bars, in the Swell or Night shift. A smaller, dark
+  hall.
+- **Not done**: the brief's audible hammer and pedal sounds; the bundled grand piano
+  has none, so the piano is the grand, cut and played softly.
+- **Level**: Glassmere about -18 LUFS (peaks -1.2 to -2.6 dBFS) and Quiet Hours about
+  -20 (peaks -0.6 to -4.0) over six to eight seeds at 48 bars; a soft piano has a high
+  crest factor, so they sit lower than Tarn rather than clip. The other twenty styles
+  are unchanged: 600 pieces' fingerprints and sounds identical to 0.14.5's.
+
+## D45 — The styles in groups (2026-12-01)
+
+- Twenty styles in one list had grown long. `Style::FAMILIES` puts each in one of six
+  groups, by what they share rather than when they were added: **City noir** (Nocturne,
+  Pursuit, Blackout, Momento, Noir, Overcity, Vigil), **Orchestral** (Homeward, Return,
+  Chamber, Derelict: a theme carried by an orchestra), **Electronic** (Nebula, Orbit,
+  Cinder, Filmstrip), **Drone** (Strata, and Lumen and Mantra when a piece is in one),
+  **Pastoral** (Canopy, Tarn) and **Piano & drone** (Glassmere, Quiet Hours). A test
+  keeps every style in exactly one group.
+- The Score tab's Style strip takes the panel's full width, the groups in order in as
+  many columns as fit (two to four, about 118 points each), balanced by height
+  (`panels::style_columns`); the Key strip moves under it, full width too.
+
+## D46 — Deep Field: a space drone score, ten minutes long (2026-12-03)
+
+The brief: floating in the dark between stars, quiet and weightless, something vast just
+out of view, soothing rather than frightening, well away from the noir end; as long as
+the generator allows (8-12 minutes or more), change over minutes, nothing sudden, layers
+appearing and fading almost unnoticed; no perceptible tempo (about 40 bpm, no pulse); D
+Aeolian or Phrygian, suspended and unresolved, mostly root and fifth; a slow-attack
+glassy analogue pad (heavily low-passed, softly detuned saws, 6-10 s attack, very long
+release) with an airy choir or bowed-glass layer very low above it; a deep sub drone,
+sine under a filtered triangle or saw, a filter sweep over 60 s or more, the fifth fading
+in and out; sparse single notes or intervals from a soft bell or sine, far apart; a slow,
+wide, smooth shimmer and gentle granular dust; a low breathy hum; optionally a slowly
+rising or falling tone no more than once every few minutes; no attack, everything legato,
+no repetition that implies a beat.
+
+- **Length**: `Style::bars` sets it on choosing the style (100 bars, ten minutes at 40
+  bpm), in the app and as the CLI's default; the length can be changed after, up to 400
+  bars (40 minutes).
+- **Time**: chords of eight bars (48 s), counted through the piece rather than the
+  sections, each held two bars into the next. The drone, its fifth (Depth) and the hum
+  are each one note from first to last, so nothing in them starts again; the fifth fades
+  in and out on a 230-second wave, the drone's filter sweeps on a 70-second one, the
+  hum's wanders on two. Expression moves at most 4 a quaver (the other styles allow 8).
+  The signals come 20 to 70 seconds apart, in seconds, not beats, so they fall on no grid;
+  the transmission first after 150-210 s, then every 180-300 s, gliding two semitones
+  into its note (pitch bend) over 24-32 s.
+- **Harmony**: D Aeolian (`Style::key`), on open chords: the bare fifth, sus2, sus4, ♭VII
+  sus2, ♭VI with its fifth and third high, the bare fourth; it opens and closes on the
+  bare fifth. Most notes are the root or fifth (a test).
+- **New patches**: Void Drone (a sine an octave down under a pulse-and-saw through 300 Hz;
+  9-11 s attack, 9 s release), Dark Glass Pad (two saws ±7 cents behind 480-560 Hz
+  low-passes, 8-9 s attack, 9 s release: the synth's tests want every patch silent 12 s after
+  its notes end; the reverb carries the tail on), Far Signal (a sine with a faint,
+  harmonic FM overtone an octave up, in tune for the bells' test; 2.5 s attack, 9 s
+  release) and Deep Hum (noise through a resonant 260 Hz
+  low-pass over a sine). Level-matched in the palette; kept out of the other styles'
+  choosing (`deep_field::DEEP_FIELD_SOUNDS`). The starlight is the Ambient Electronic
+  font's Airy Choir, 15 dB down; the dust is the City FX kit's Glass Grains, dulled to
+  3 kHz and drowned in reverb, a cloud or two a chord.
+- **Space**: the Black Hole reverb at 0.95, shimmer 0.3 an octave up, slightly detuned,
+  dark (tone 0.35), slow motion; a little echo; no tape.
+- **Grouped** with the drone scores (D45).
+- **Level**: about -16.8 LUFS (peaks -1.6 to -2.5 dBFS, loudness range about 5.4 LU) over six
+  seeds at 100 bars (after shortening the releases, seed 1 measured again: -16.8, -1.4).
+  The twenty styles 0.14.5 had are unchanged (fingerprints and sounds
+  of 600 pieces identical to 0.14.5's).
