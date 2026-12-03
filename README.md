@@ -340,6 +340,25 @@ the piece with notes held to the end (rain, the last chord) held to the new end,
 length to fit your photos. New seeds choose their own instruments, unless **Keep sounds**
 is lit; a new style always brings its own. Every step can be undone.
 
+### Mashups
+
+Switch on **Mashup** at the top of the Score tab's Style pane, then pick two or three
+styles in order (① leads, ② and ③ join it; click one again to take it out) and press
+**Make mashup**. The lead sets the tempo, metre, sections, key, hall and title; each of
+the others writes its own parts to the same sections, in the key nearest the lead's
+that uses the same notes (the same tonic where the modes differ by one note; otherwise,
+say, B♭ Lydian beside D minor), and its tracks are named for it (**Drone · Deep
+Field**). The sections take turns: the lead leads the first and last, the others the
+ones between in turn, and whoever isn't leading plays under (the lead about 5 dB down,
+the others about 10), crossfading over two bars. The turns are the tracks' bar
+levels, so you can redraw them. 🎲 New piece and New notes keep the mashup; choosing a
+single style (with Mashup off) leaves it. **Save this mashup** adds it, with its seed,
+key, tempo and length, to the **Mashups** pane below; save as many as you like (a second
+with the same name is numbered, and one saved already isn't added twice). Click a saved
+one to make it again (it's lit while the piece is that mashup), × to take it out of the
+list. From the command line: `kibble-481-cli compose
+out.kibble --style tarn --with deep-field` (or `--with canopy,pursuit` for three).
+
 ## The instrument
 
 **The synth** is a two-layer polysynth modelled on how the Yamaha CS-80 is built (the
@@ -630,6 +649,13 @@ kibble-481-cli patches | fonts
 SoundFonts. After changing dependencies, `./tools/gen_licenses.py` rewrites the About
 window's list of third-party crates and their licences (a test checks it matches
 `Cargo.lock`).
+
+## The settings drawer
+
+The Sound, Effects, Score and Gallery tabs are in a drawer on the right. Click the
+handle on its edge (the strip with a chevron) to slide it away and give the piano roll
+the whole window, and again to bring it back; dragging its edge narrower than it goes
+puts it away too. It stays as you left it.
 
 ## The menus
 

@@ -18,6 +18,7 @@ mod glassmere;
 mod homeward;
 mod lumen;
 mod mantra;
+pub mod mashup;
 pub mod midi_file;
 mod nebula;
 mod orbit;

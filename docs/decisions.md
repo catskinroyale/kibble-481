@@ -1212,3 +1212,53 @@ no repetition that implies a beat.
   seeds at 100 bars (after shortening the releases, seed 1 measured again: -16.8, -1.4).
   The twenty styles 0.14.5 had are unchanged (fingerprints and sounds
   of 600 pieces identical to 0.14.5's).
+
+## D47 — Mashups: two or three styles as one piece (2026-12-03)
+
+Asked for a mashup feature: switched on in the Score tab, pick two or three scores and
+generate a mashup of them; mashups saved in a new pane under the styles.
+
+- **In the recipe**: `Recipe::with` holds one or two more styles (none for a single
+  style; left out of saved files then, so older files and pieces are unchanged), the
+  lead staying `style`. So a mashup is a composed piece like any other: saved in
+  `.kibble` files, written again at a new tempo, length or sections, given new notes
+  (each style its own seed, from the piece's) and fingerprinted as untouched.
+- **Writing** (`mashup.rs`): the lead is written as it would be alone, note for note;
+  each other style is written to the lead's sections, tempo and metre, in the tonic
+  nearest the lead's whose scale shares the most of its notes (the lead's own tonic if
+  they differ by at most one note), since the styles' own modes are fixed: so two
+  diatonic styles always share all seven notes or six. Its tracks get " · Style" after
+  their names; its beds of ambience join unless the lead has one of the same name. Its
+  tracks keep their own level against the lead's master (strip gain moved by the
+  difference of the two styles' master levels), and the whole is 1.5 dB down per
+  extra style. Six mashups measured -16.6 to -19.0 LUFS, peaks -1.1 to -3.5 dBFS.
+- **Turns**: each section has a leader, the lead for the first and last and the others in
+  turn between; a style leading plays at full level, the lead under another at 72 (about
+  -5.7 dB), the others at 56 (about -10 dB), with two-bar crossfades: all drawn as the
+  tracks' bar levels (D16), so they can be edited. Chosen over layering everything at
+  once (a muddle with drums, two drones and two pads) and over cutting between styles
+  (abrupt).
+- **The app**: a **Mashup** switch at the top of the Style pane; while on, the styles are
+  picked in order (numbered) instead of chosen, and **Make mashup** writes them. Changing
+  the set of styles counts as a change of style (new sounds, the chord length from the
+  tempo again) and draws the turns afresh: bar levels are kept by track name only while
+  the styles stay the same and, for a mashup, the sections too. New piece keeps the
+  styles. The **Mashups** pane (under Style, above Key) saves the current mashup by its
+  title (the same name replaces it) with its recipe, tempo, metre and length, kept in
+  the app's settings; clicking one makes it again. The command line: `--with`.
+
+## D48 — The settings drawer; many mashups saved (2026-12-03)
+
+- Asked: the right-hand panel as a drawer that slides in and out from the side, its
+  control on the vertical edge. The inspector is egui's collapsible side panel
+  (`show_collapsible`: it slides toward the window's edge; dragged narrower than its
+  330-point minimum it closes), and a 16-point full-height strip beside it
+  (`widgets::drawer_handle`) is the handle: a grip and a chevron pointing the way it will
+  go, highlighted on hover, a click toggling it. The strip stays when the drawer is
+  away, at the window's right edge. `Settings::drawer_open`, on by default, is
+  remembered.
+- Asked: multiple mashups saved and recalled. Saving replaced a saved mashup of the same
+  name (the piece's title, which New notes can keep); now every save adds one, the name
+  numbered if taken (`app::save_mashup`), and only the same mashup (recipe, tempo, metre
+  and length) is refused, naming the one it matches. A saved mashup is lit while the
+  piece is it.

@@ -1105,6 +1105,39 @@ pub fn lamp_level(ui: &mut Ui, level: f32, colour: Color32, size: f32) -> Respon
     resp
 }
 
+/// How wide the settings drawer's handle is.
+pub const DRAWER_HANDLE_W: f32 = 16.0;
+
+/// The settings drawer's handle: a strip the height of the window on the drawer's inner
+/// edge, with a grip and a chevron pointing the way it will go. Click to slide the
+/// drawer out or in.
+pub fn drawer_handle(ui: &mut Ui, open: bool) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let rect = ui.max_rect();
+    let resp =
+        ui.allocate_rect(rect, egui::Sense::click()).on_hover_text(if open { "Slide the settings away" } else { "Slide the settings out" });
+    let hot = resp.hovered();
+    let p = ui.painter();
+    p.rect_filled(rect, 0.0, if hot { t.hover } else { t.chrome });
+    // the edge it shares with the drawer
+    p.vline(rect.right() - 0.5, rect.y_range(), egui::Stroke::new(1.0, t.divider));
+    // a grip of dots above and below the chevron
+    let c = rect.center();
+    let col = if hot { t.accent } else { t.text_dim };
+    for i in [-5.0f32, -4.0, -3.0, 3.0, 4.0, 5.0] {
+        p.circle_filled(egui::pos2(c.x, c.y + i * 7.0), 1.3, col.gamma_multiply(0.7));
+    }
+    // the chevron: › to put it away, ‹ to bring it out
+    let (dx, h) = (3.5, 6.0);
+    let tip = if open { 1.0 } else { -1.0 };
+    let pts = vec![egui::pos2(c.x - tip * dx, c.y - h), egui::pos2(c.x + tip * dx, c.y), egui::pos2(c.x - tip * dx, c.y + h)];
+    p.add(egui::Shape::line(pts, egui::Stroke::new(1.8, col)));
+    if hot {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

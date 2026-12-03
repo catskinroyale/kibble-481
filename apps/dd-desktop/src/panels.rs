@@ -1272,6 +1272,13 @@ impl App {
     fn composer_ui(&mut self, ui: &mut egui::Ui, t: &Tokens) {
         let untouched = self.doc.project.untouched();
         let mut new_style = None;
+        // what the Mashups pane asks for, done once the recipe is let go
+        let mut load: Option<crate::app::SavedMashup> = None;
+        let mut said: Option<String> = None;
+        let (bpm, meter, bars, title) =
+            (self.doc.project.bpm, self.doc.project.meter, self.doc.project.length_bars, self.doc.project.title.clone());
+        let mashup = &mut self.mashup;
+        let saved = &mut self.settings.mashups;
         ui.add_space(10.0);
         let Some(r) = &mut self.doc.project.recipe else {
             widgets::note(ui, "This piece was written by hand or imported. 🎲 composes a new one at this tempo and length.", "");
@@ -1290,6 +1297,22 @@ impl App {
                 // the styles in their groups, in as many columns as the panel has room for
                 let w = ui.available_width() - 10.0;
                 rack_strip_w(ui, t, "Style", "How the composer writes. Choosing one sets its tempo", None, w, |ui| {
+                    // the mashup switch: on, the styles are picked (two or three) rather than chosen
+                    let was = mashup.on;
+                    if widgets::lamp_row(ui, "Mashup", mashup.on, true)
+                        .on_hover_text("Play two or three styles as one piece: pick them in order (the first leads, with its tempo, key and sections), then Make mashup")
+                        .clicked()
+                    {
+                        mashup.on = !mashup.on;
+                    }
+                    if mashup.on && !was {
+                        mashup.pick = dd_seq::mashup::styles(r);
+                    }
+                    if dd_seq::mashup::is_mashup(r) && !mashup.on {
+                        let names = dd_seq::mashup::styles(r).iter().map(|s| s.label()).collect::<Vec<_>>().join(" + ");
+                        ui.label(egui::RichText::new(format!("This piece is a mashup: {names}")).font(t.font(10.5)).color(t.accent));
+                    }
+                    ui.add_space(2.0);
                     // (a style no longer offered only while the piece is in it)
                     let groups: Vec<(&str, &str, Vec<Style>)> = Style::FAMILIES
                         .iter()
@@ -1315,8 +1338,26 @@ impl App {
                                     let metre = s.meter().map_or(String::new(), |(a, b)| format!(" in {a}/{b}"));
                                     let length = s.bars().map_or(String::new(), |b| format!(", {b} bars"));
                                     let help = format!("{}. Choosing it sets {} bpm{key}{metre}{length}.", s.help(), s.tempo());
-                                    if widgets::lamp_row(ui, s.label(), r.style == s, true).on_hover_text(help).clicked() && r.style != s {
+                                    if mashup.on {
+                                        let at = mashup.pick.iter().position(|p| *p == s);
+                                        let label = match at {
+                                            Some(i) => format!("{}  {}", ["①", "②", "③"][i.min(2)], s.label()),
+                                            None => s.label().to_string(),
+                                        };
+                                        if widgets::lamp_row(ui, &label, at.is_some(), true).on_hover_text(help).clicked() {
+                                            match at {
+                                                Some(i) => {
+                                                    mashup.pick.remove(i);
+                                                }
+                                                None if mashup.pick.len() < 3 => mashup.pick.push(s),
+                                                None => said = Some("A mashup takes three styles at most: take one out first".into()),
+                                            }
+                                        }
+                                    } else if widgets::lamp_row(ui, s.label(), r.style == s, true).on_hover_text(help).clicked()
+                                        && (r.style != s || dd_seq::mashup::is_mashup(r))
+                                    {
                                         r.style = s;
+                                        r.with = [None; 2];
                                         s.settle(r);
                                         new_style = Some(s);
                                     }
@@ -1324,6 +1365,75 @@ impl App {
                             }
                         }
                     });
+                    if mashup.on {
+                        ui.add_space(4.0);
+                        let names = mashup.pick.iter().map(|s| s.label()).collect::<Vec<_>>().join(" + ");
+                        let hint = match mashup.pick.len() {
+                            0 => "Pick two or three styles, the lead first".to_string(),
+                            1 => format!("{names}, and one or two more"),
+                            _ => format!("{names}: {} leads", mashup.pick[0].label()),
+                        };
+                        ui.label(egui::RichText::new(hint).font(t.font(10.5)).color(t.text_dim));
+                        let ready = mashup.pick.len() >= 2;
+                        if widgets::neon_button(ui, "Make mashup", ready)
+                            .on_hover_text("Write the picked styles as one piece over the lead's sections: each section led by one style in turn, the others under it")
+                            .clicked()
+                        {
+                            let lead = mashup.pick[0];
+                            r.style = lead;
+                            r.with = [mashup.pick.get(1).copied(), mashup.pick.get(2).copied()];
+                            lead.settle(r);
+                            new_style = Some(lead);
+                            said = Some(format!("Mashup: {names}, {} leading", lead.label()));
+                        }
+                    }
+                });
+                // the mashups kept, to make again
+                rack_strip_w(ui, t, "Mashups", "Mashups you saved: click one to make it again", None, w, |ui| {
+                    let this = dd_seq::mashup::is_mashup(r);
+                    if widgets::neon_button(ui, "Save this mashup", this)
+                        .on_hover_text(if this {
+                            "Add this mashup (its styles, seed, key, tempo and length) to the list; save as many as you like"
+                        } else {
+                            "Make a mashup first"
+                        })
+                        .clicked()
+                    {
+                        said = Some(match crate::app::save_mashup(saved, &title, *r, bpm, meter, bars) {
+                            Ok(name) => format!("Saved the mashup \u{201c}{name}\u{201d} ({} saved)", saved.len()),
+                            Err(name) => format!("This mashup is saved already, as \u{201c}{name}\u{201d}"),
+                        });
+                    }
+                    if saved.is_empty() {
+                        ui.label(egui::RichText::new("None saved yet.").font(t.font(10.5)).color(t.text_dim));
+                    }
+                    let mut gone = None;
+                    for (i, m) in saved.iter().enumerate() {
+                        let names = dd_seq::mashup::styles(&m.recipe).iter().map(|s| s.label()).collect::<Vec<_>>().join(" + ");
+                        let current = this && *r == m.recipe && (bpm, meter, bars) == (m.bpm, m.meter, m.bars);
+                        ui.horizontal(|ui| {
+                            if ui.small_button("×").on_hover_text("Take it out of the list").clicked() {
+                                gone = Some(i);
+                            }
+                            let label = format!("{}  ·  {names}", m.name);
+                            if widgets::lamp_row(ui, &label, current, true)
+                                .on_hover_text(format!(
+                                    "{names}, in {}, seed {}, {} bars at {} bpm. Click to make it again",
+                                    m.recipe.key_label(),
+                                    m.recipe.seed,
+                                    m.bars,
+                                    m.bpm
+                                ))
+                                .clicked()
+                            {
+                                load = Some(m.clone());
+                            }
+                        });
+                    }
+                    if let Some(i) = gone {
+                        let m = saved.remove(i);
+                        said = Some(format!("Took \u{201c}{}\u{201d} out of the mashups", m.name));
+                    }
                 });
                 rack_strip_w(ui, t, "Key", "The key, the mode, how busy it is, and the seed", None, w, |ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
@@ -1384,6 +1494,16 @@ impl App {
                 });
             });
         });
+        if let Some(m) = load {
+            // a saved mashup made again: its recipe, tempo, metre and length together
+            let p = &mut self.doc.project;
+            p.recipe = Some(m.recipe);
+            p.bpm = m.bpm;
+            p.meter = m.meter;
+            p.length_bars = m.bars;
+            self.mashup.on = false;
+            said = Some(format!("Made the mashup \u{201c}{}\u{201d} again", m.name));
+        }
         if let Some(s) = new_style {
             // the style's own tempo (and metre, if it has one); the piece is written again
             // for them together
@@ -1395,6 +1515,9 @@ impl App {
             }
             let key = s.key().map_or(String::new(), |(k, m)| format!(" in {} {}", KEY_NAMES[k as usize], m.label()));
             self.status = format!("{}: {}, at {} bpm{key}", s.label(), s.help(), s.tempo());
+        }
+        if let Some(s) = said {
+            self.status = s;
         }
     }
 

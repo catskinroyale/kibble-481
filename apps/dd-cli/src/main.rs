@@ -12,8 +12,9 @@ use dd_seq::fonts::{FontBank, soundfont_dir};
 const USAGE: &str = "kibble-481-cli: Kibble-481 from the command line
 
   kibble-481-cli demo <out.kibble>                 write the hand-written scene, Rain on Neon
-  kibble-481-cli compose <out.kibble> [--style nocturne|pursuit|blackout|momento|noir|overcity|derelict|homeward|return|chamber|orbit|nebula|vigil|cinder|filmstrip|strata|canopy|tarn|glassmere|quiet-hours|deep-field] [--seed <n>] [--bpm <n>] [--bars <n>] [--key <0-11>]
-                                               compose a new piece (a random seed if none given)
+  kibble-481-cli compose <out.kibble> [--style nocturne|pursuit|blackout|momento|noir|overcity|derelict|homeward|return|chamber|orbit|nebula|vigil|cinder|filmstrip|strata|canopy|tarn|glassmere|quiet-hours|deep-field] [--with <style>[,<style>]] [--seed <n>] [--bpm <n>] [--bars <n>] [--key <0-11>]
+                                               compose a new piece (a random seed if none given);
+                                               --with mashes up one or two more styles under it
   kibble-481-cli render <in.kibble|.mid> <out.wav> [--stem <track>]
                                                render the mix (24-bit, 48 kHz), or one track
   kibble-481-cli midi <in.kibble> <out.mid>        export a standard MIDI file
@@ -140,11 +141,25 @@ fn run(args: Vec<String>) -> Result<(), String> {
             if let Some(n) = flag(&args, "--seed") {
                 r.seed = n.parse().map_err(|_| "--seed takes a number")?;
             }
+            let style_named = |n: &str| {
+                dd_seq::compose::Style::ALL
+                    .iter()
+                    .filter(|s| s.offered())
+                    .find(|s| s.label().replace(' ', "-").eq_ignore_ascii_case(&n.trim().replace(' ', "-")))
+                    .copied()
+                    .ok_or("--style and --with take nocturne, pursuit, blackout, momento, noir, overcity, derelict, homeward, return, chamber, orbit, nebula, vigil, cinder, filmstrip, strata, canopy, tarn, glassmere, quiet-hours or deep-field")
+            };
             if let Some(n) = flag(&args, "--style") {
-                r.style = *dd_seq::compose::Style::ALL.iter().filter(|s| s.offered()).find(|s| s.label().replace(' ', "-").eq_ignore_ascii_case(&n.replace(' ', "-"))).ok_or(
-                    "--style takes nocturne, pursuit, blackout, momento, noir, overcity, derelict, homeward, return, chamber, orbit, nebula, vigil, cinder, filmstrip, strata, canopy, tarn, glassmere, quiet-hours or deep-field",
-                )?;
+                r.style = style_named(&n)?;
                 r.style.settle(&mut r);
+            }
+            // a mashup: one or two more styles, the --style one leading
+            if let Some(n) = flag(&args, "--with") {
+                let with: Vec<_> = n.split(',').map(style_named).collect::<Result<_, _>>()?;
+                if with.len() > 2 {
+                    return Err("--with takes one or two styles, separated by a comma".into());
+                }
+                r.with = [with.first().copied(), with.get(1).copied()];
             }
             if let Some(n) = flag(&args, "--key") {
                 r.root = n.parse::<u8>().map_err(|_| "--key takes 0 (C) to 11 (B)")? % 12;
@@ -157,7 +172,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
             println!(
                 "\"{}\": {}, seed {}, {}, {} bars at {} bpm, {} tracks",
                 p.title,
-                r.style.label(),
+                dd_seq::mashup::styles(&r).iter().map(|s| s.label()).collect::<Vec<_>>().join(" + "),
                 r.seed,
                 r.key_label(),
                 p.bars(),

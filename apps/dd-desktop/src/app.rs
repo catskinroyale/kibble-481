@@ -107,6 +107,50 @@ pub struct Settings {
     /// Pause the sound output when idle so the computer can sleep, at the cost of a
     /// moment's delay on the first note after (D41, D42).
     pub sleep_priority: bool,
+    /// The mashups saved in the Score tab's Mashups pane (D47).
+    pub mashups: Vec<SavedMashup>,
+    /// The settings drawer on the right is out (D48).
+    pub drawer_open: bool,
+}
+
+/// A mashup kept to make again: its recipe (the styles, seed and key) and the tempo,
+/// metre and length it was made at.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SavedMashup {
+    pub name: String,
+    pub recipe: Recipe,
+    pub bpm: f64,
+    pub meter: (u32, u32),
+    pub bars: u32,
+}
+
+/// Add a mashup to the saved ones under `title` (with a number after it if that name is
+/// taken): its name, or the name it is saved under already if it is.
+pub fn save_mashup(
+    saved: &mut Vec<SavedMashup>,
+    title: &str,
+    recipe: Recipe,
+    bpm: f64,
+    meter: (u32, u32),
+    bars: u32,
+) -> Result<String, String> {
+    if let Some(s) = saved.iter().find(|s| s.recipe == recipe && (s.bpm, s.meter, s.bars) == (bpm, meter, bars)) {
+        return Err(s.name.clone());
+    }
+    let base = if title.trim().is_empty() { "Mashup" } else { title.trim() };
+    let name = std::iter::once(base.to_string())
+        .chain((2..).map(|n| format!("{base} {n}")))
+        .find(|n| !saved.iter().any(|s| &s.name == n))
+        .unwrap_or_default();
+    saved.push(SavedMashup { name: name.clone(), recipe, bpm, meter, bars });
+    Ok(name)
+}
+
+/// The Score tab's mashup switch, and the styles picked while it is on, the lead first.
+#[derive(Default)]
+pub struct MashupPick {
+    pub on: bool,
+    pub pick: Vec<dd_seq::compose::Style>,
 }
 
 impl Default for Settings {
@@ -129,6 +173,8 @@ impl Default for Settings {
             vary_dials: true,
             check_updates: true,
             sleep_priority: true,
+            mashups: Vec::new(),
+            drawer_open: true,
         }
     }
 }
@@ -189,6 +235,7 @@ pub struct App {
     pub(crate) about: crate::about::About,
     pub(crate) prefs: crate::prefs::Prefs,
     pub(crate) guide: crate::guide::Guide,
+    pub(crate) mashup: MashupPick,
     #[cfg(target_os = "macos")]
     menu: Option<crate::menu::MacMenu>,
     /// The pane reordering the gallery's photos, while it's open.
@@ -273,6 +320,7 @@ impl App {
             about: Default::default(),
             prefs: Default::default(),
             guide: Default::default(),
+            mashup: Default::default(),
             #[cfg(target_os = "macos")]
             menu: crate::menu::MacMenu::install(&cc.egui_ctx),
             reorder: None,
@@ -397,6 +445,26 @@ impl App {
                         app.doc.project.length_bars = bars;
                     }
                 }
+            }
+            if snap.wants("mashup")
+                && let Some(r) = &mut app.doc.project.recipe
+            {
+                use dd_seq::compose::Style;
+                r.style = Style::Tarn;
+                r.with = [Some(Style::DeepField), None];
+                Style::Tarn.settle(r);
+                app.doc.project.bpm = Style::Tarn.tempo();
+                app.mashup = MashupPick { on: true, pick: vec![Style::Tarn, Style::DeepField] };
+                let (bpm, bars) = (app.doc.project.bpm, app.doc.project.length_bars);
+                app.settings.mashups.clear();
+                let _ = save_mashup(&mut app.settings.mashups, "Golden Drift", *r, bpm, (4, 4), bars);
+                let other = Recipe { seed: r.seed + 1, ..*r };
+                let _ = save_mashup(&mut app.settings.mashups, "Golden Drift", other, bpm, (4, 4), bars);
+                let three = Recipe { style: Style::Nocturne, with: [Some(Style::Canopy), Some(Style::Pursuit)], ..*r };
+                let _ = save_mashup(&mut app.settings.mashups, "Blue Memory", three, 66.0, (4, 4), 40);
+            }
+            if snap.wants("drawer-closed") {
+                app.settings.drawer_open = false;
             }
             if snap.wants("volume") {
                 // the volume lane, with the selected track rising over six bars and falling at the end
@@ -732,7 +800,12 @@ impl App {
         if keep {
             keep_sounds(&mut p, old);
         }
-        keep_levels(&mut p, old);
+        // the bar levels set by hand outlast new notes; but a mashup's turns are its own
+        // (another set of styles, or a mashup's new sections, draws them afresh)
+        let same_styles = old.recipe.map(|o| dd_seq::mashup::styles(&o)) == Some(dd_seq::mashup::styles(&recipe));
+        if same_styles && !(dd_seq::mashup::is_mashup(&recipe) && !same_sections) {
+            keep_levels(&mut p, old);
+        }
         // the same style keeps its dials and its beds of ambience as they were set
         // (the recipe may already name the new style: the caller knows)
         if same_style {
@@ -799,7 +872,9 @@ impl App {
     /// sections as they are (New notes).
     pub(crate) fn new_piece(&mut self, new_sections: bool) {
         let style = self.doc.project.recipe.map(|r| r.style).unwrap_or_default();
-        let mut r = Recipe { style, ..Recipe::random(entropy()) };
+        // (a mashup stays one: the same styles, new notes for each)
+        let with = self.doc.project.recipe.map(|r| r.with).unwrap_or_default();
+        let mut r = Recipe { style, with, ..Recipe::random(entropy()) };
         style.settle(&mut r);
         let p = &self.doc.project;
         let plan = new_sections.then(|| dd_seq::compose::random_plan(&r, p.bpm, p.meter, p.length_bars.max(2)));
@@ -808,7 +883,8 @@ impl App {
             dd_seq::shape::vary(&mut self.doc.project, r.seed);
         }
         self.roll.fit_to(&self.doc.project);
-        self.status = format!("\u{201c}{}\u{201d}: {} in {}, seed {}", self.doc.project.title, r.style.label(), r.key_label(), r.seed);
+        let styles = dd_seq::mashup::styles(&r).iter().map(|s| s.label()).collect::<Vec<_>>().join(" + ");
+        self.status = format!("\u{201c}{}\u{201d}: {styles} in {}, seed {}", self.doc.project.title, r.key_label(), r.seed);
     }
 
     /// Do what a section's button or menu asked: the piece keeps its other notes, and
@@ -940,12 +1016,14 @@ impl App {
         let before = std::mem::replace(&mut self.shape, now.clone());
         match (before.recipe, now.recipe) {
             (Some(old), Some(r)) if old != r => {
+                // (another set of styles, made a mashup or no longer one, counts as a new style)
+                let same_style = r.style == old.style && r.with == old.with;
                 // a new style chooses its chord length from the tempo again
-                let r = if r.style != old.style { Recipe { written_at: 0.0, ..r } } else { r };
+                let r = if !same_style { Recipe { written_at: 0.0, ..r } } else { r };
                 // a new seed brings new sounds, unless they're kept; a new style always
                 // brings its own (another style's instruments don't suit it)
-                let keep = r.style == old.style && (r.seed == old.seed || self.settings.keep_sounds);
-                self.recompose(r, keep, r.style == old.style);
+                let keep = same_style && (r.seed == old.seed || self.settings.keep_sounds);
+                self.recompose(r, keep, same_style);
                 self.status = format!("\u{201c}{}\u{201d}: {}, seed {}", self.doc.project.title, r.key_label(), r.seed);
             }
             (_, Some(r)) if before.untouched => {
@@ -1588,12 +1666,26 @@ impl eframe::App for App {
         egui::Panel::top("top").show(ui, |ui| self.top_bar(ui));
         egui::Panel::bottom("transport").resizable(false).exact_size(44.0).show(ui, |ui| self.transport(ui));
         // the settings run the full height, beside the keys and the mixer as well
+        // the settings, a drawer sliding in and out from the right (dragged narrower than
+        // it goes, it closes), with its handle on its inner edge
+        let mut open = self.settings.drawer_open;
         egui::Panel::right("inspector")
             .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(0, 4)))
             .resizable(true)
             .default_size(380.0)
             .size_range(330.0..=640.0)
-            .show(ui, |ui| self.inspector(ui));
+            .show_collapsible(ui, &mut open, |ui| self.inspector(ui));
+        egui::Panel::right("drawer-handle")
+            .frame(egui::Frame::new().fill(tokens.chrome))
+            .resizable(false)
+            .show_separator_line(false)
+            .exact_size(crate::widgets::DRAWER_HANDLE_W)
+            .show(ui, |ui| {
+                if crate::widgets::drawer_handle(ui, open).clicked() {
+                    open = !open;
+                }
+            });
+        self.settings.drawer_open = open;
         if self.settings.show_keys {
             egui::Panel::bottom("keys").resizable(false).exact_size(96.0).show(ui, |ui| self.performance(ui));
         }
@@ -1651,5 +1743,26 @@ impl eframe::App for App {
         if let Some(after) = self.audio.as_ref().and_then(|a| a.tick(self.settings.sleep_priority)) {
             ctx.request_repaint_after(after);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dd_seq::compose::Style;
+
+    /// Mashups save side by side: a second with the same title is numbered, a third
+    /// another, and saving one that is there already adds nothing.
+    #[test]
+    fn many_mashups_save_side_by_side() {
+        let mut saved = Vec::new();
+        let r = |seed: u64| Recipe { seed, style: Style::Tarn, with: [Some(Style::DeepField), None], ..Recipe::default() };
+        assert_eq!(save_mashup(&mut saved, "Faded Pines", r(1), 54.0, (4, 4), 40), Ok("Faded Pines".into()));
+        assert_eq!(save_mashup(&mut saved, "Faded Pines", r(2), 54.0, (4, 4), 40), Ok("Faded Pines 2".into()));
+        assert_eq!(save_mashup(&mut saved, "Faded Pines", r(3), 54.0, (4, 4), 40), Ok("Faded Pines 3".into()));
+        assert_eq!(save_mashup(&mut saved, "Other", r(2), 54.0, (4, 4), 40), Err("Faded Pines 2".into()));
+        // the same recipe at another length is another mashup
+        assert_eq!(save_mashup(&mut saved, "", r(2), 54.0, (4, 4), 80), Ok("Mashup".into()));
+        assert_eq!(saved.len(), 4);
     }
 }

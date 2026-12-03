@@ -488,6 +488,14 @@ pub struct Recipe {
     /// keep to the beat (D38).
     #[serde(skip_serializing_if = "is_zero")]
     pub written_at: f64,
+    /// The styles mashed up with `style`, the lead (D47, `mashup`): none for a piece in
+    /// one style.
+    #[serde(skip_serializing_if = "no_mashup")]
+    pub with: [Option<Style>; 2],
+}
+
+fn no_mashup(with: &[Option<Style>; 2]) -> bool {
+    with.iter().all(Option::is_none)
 }
 
 fn is_zero(n: &f64) -> bool {
@@ -496,7 +504,16 @@ fn is_zero(n: &f64) -> bool {
 
 impl Default for Recipe {
     fn default() -> Self {
-        Recipe { seed: 1, root: 2, mode: Mode::Aeolian, density: 0.5, style: Style::Nocturne, square: false, written_at: 0.0 }
+        Recipe {
+            seed: 1,
+            root: 2,
+            mode: Mode::Aeolian,
+            density: 0.5,
+            style: Style::Nocturne,
+            square: false,
+            written_at: 0.0,
+            with: [None; 2],
+        }
     }
 }
 
@@ -512,6 +529,7 @@ impl Recipe {
             style: Style::Nocturne,
             square: false,
             written_at: 0.0,
+            with: [None; 2],
         }
     }
 
@@ -1037,6 +1055,10 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         p.bpm = bpm;
         p.recipe = Some(*r);
         return p;
+    }
+    // two or three styles at once
+    if crate::mashup::is_mashup(r) {
+        return crate::mashup::compose(r, bpm, meter, &plan);
     }
     // Vigil is Overcity written for other instruments
     if r.style == Style::Vigil {
@@ -4107,7 +4129,16 @@ mod tests {
         let mut runs = std::collections::BTreeSet::new();
         for seed in 0..16 {
             let p = compose(
-                &Recipe { seed, root: 2, mode: Mode::Aeolian, density: 0.5, style: Style::Derelict, square: false, written_at: 0.0 },
+                &Recipe {
+                    seed,
+                    root: 2,
+                    mode: Mode::Aeolian,
+                    density: 0.5,
+                    style: Style::Derelict,
+                    square: false,
+                    written_at: 0.0,
+                    with: [None; 2],
+                },
                 48.0,
                 (4, 4),
                 40,

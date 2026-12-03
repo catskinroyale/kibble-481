@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.15.0 — 2026-12-03
+
+- **Mashups**: switch on **Mashup** in the Score tab's Style pane, pick two or three
+  styles in order (the first leads) and **Make mashup**. They're written as one piece
+  over the lead's sections, tempo and key, each in the key nearest the lead's that shares
+  its notes; the sections take turns, each led by one style with the others under it,
+  crossfading over two bars (the tracks' bar levels, so you can change them).
+  New piece and New notes keep the mashup. **Save this mashup** keeps it in the new
+  **Mashups** pane below the styles; click one to make it again, × to take it out.
+  Save as many as you like: each save adds one (a second of the same name is
+  numbered), and saving one that's already there says so instead of adding it again.
+- The command line: `compose … --style <lead> --with <style>[,<style>]`.
+- **The settings are a drawer**: the right-hand panel slides away and back out with the
+  handle on its edge (› to put it away, ‹ to bring it out), giving the piano roll the
+  whole width. Dragging it narrower than it goes also puts it away. Remembered between
+  runs.
+
 ## 0.14.6 — 2026-12-03
 
 - **Deep Field**, a space drone score: floating in the dark between stars, quiet and
