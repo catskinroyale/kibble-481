@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.15.1 — 2026-12-03
+
+- **Sunreel**, a new style: bright, golden and uplifting, a late-summer morning drive.
+  86 bpm, E♭ major (the composer's first major key), lush sevenths and ninths a chord a
+  bar; a warm tine electric piano leading over a glassier FM piano, a sparkling electric
+  harp now and then, a string pad with faint air, a round bass, and a soft, dusty, swung
+  half-time brush beat; everything warbling a little like worn tape. In the Electronic
+  group.
+- **🎲 Random mashup** (Score tab, with Mashup on): picks two or three different styles
+  at random (two more often), shows them as the numbered picks and writes the mashup with
+  new notes. Press it again for another; save the ones you like.
+- **A new sound**, Sun Harp: a bright electric harp with a soft pluck and a long decay.
+- **The command line, explained**: the README's Command line section is now worked
+  examples (composing with every option, mashups, rendering a mix or one track, MIDI out
+  and in, the Resolve package and video with the gallery options, a batch of ten seeds
+  in the shell and in PowerShell, and where to find the tool), and the Guide has it too.
+- **The Guide shows code**: command examples appear in boxes you can select and copy (it
+  used to leave them out). It also gains the settings drawer's page.
+
 ## 0.15.0 — 2026-12-03
 
 - **Mashups**: switch on **Mashup** in the Score tab's Style pane, pick two or three

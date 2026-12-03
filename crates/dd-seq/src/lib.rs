@@ -31,6 +31,7 @@ pub mod render;
 pub mod rng;
 pub mod shape;
 mod strata;
+mod sunreel;
 mod tarn;
 pub mod timeline;
 mod vigil;

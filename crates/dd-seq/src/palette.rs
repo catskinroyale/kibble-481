@@ -254,6 +254,7 @@ pub fn alternatives(role: Role) -> Vec<Alt> {
             synth("Bubble Drops", 0.7),
             synth("Cosmic Sequence", 5.0),
             gm("Grand Piano", 0, -4.3),
+            synth("Sun Harp", -5.1),
         ],
         Role::Keys => vec![
             synth("Neon Tine Piano", 0.0),

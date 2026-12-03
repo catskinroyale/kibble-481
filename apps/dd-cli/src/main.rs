@@ -12,7 +12,7 @@ use dd_seq::fonts::{FontBank, soundfont_dir};
 const USAGE: &str = "kibble-481-cli: Kibble-481 from the command line
 
   kibble-481-cli demo <out.kibble>                 write the hand-written scene, Rain on Neon
-  kibble-481-cli compose <out.kibble> [--style nocturne|pursuit|blackout|momento|noir|overcity|derelict|homeward|return|chamber|orbit|nebula|vigil|cinder|filmstrip|strata|canopy|tarn|glassmere|quiet-hours|deep-field] [--with <style>[,<style>]] [--seed <n>] [--bpm <n>] [--bars <n>] [--key <0-11>]
+  kibble-481-cli compose <out.kibble> [--style nocturne|pursuit|blackout|momento|noir|overcity|derelict|homeward|return|chamber|orbit|nebula|vigil|cinder|filmstrip|strata|canopy|tarn|glassmere|quiet-hours|deep-field|sunreel] [--with <style>[,<style>]] [--seed <n>] [--bpm <n>] [--bars <n>] [--key <0-11>]
                                                compose a new piece (a random seed if none given);
                                                --with mashes up one or two more styles under it
   kibble-481-cli render <in.kibble|.mid> <out.wav> [--stem <track>]
@@ -147,7 +147,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
                     .filter(|s| s.offered())
                     .find(|s| s.label().replace(' ', "-").eq_ignore_ascii_case(&n.trim().replace(' ', "-")))
                     .copied()
-                    .ok_or("--style and --with take nocturne, pursuit, blackout, momento, noir, overcity, derelict, homeward, return, chamber, orbit, nebula, vigil, cinder, filmstrip, strata, canopy, tarn, glassmere, quiet-hours or deep-field")
+                    .ok_or("--style and --with take nocturne, pursuit, blackout, momento, noir, overcity, derelict, homeward, return, chamber, orbit, nebula, vigil, cinder, filmstrip, strata, canopy, tarn, glassmere, quiet-hours, deep-field or sunreel")
             };
             if let Some(n) = flag(&args, "--style") {
                 r.style = style_named(&n)?;

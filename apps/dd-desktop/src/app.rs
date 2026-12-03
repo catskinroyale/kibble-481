@@ -433,6 +433,7 @@ impl App {
                 ("glassmere", dd_seq::compose::Style::Glassmere),
                 ("quiet", dd_seq::compose::Style::QuietHours),
                 ("deepfield", dd_seq::compose::Style::DeepField),
+                ("sunreel", dd_seq::compose::Style::Sunreel),
             ] {
                 if snap.wants(w)
                     && let Some(r) = &mut app.doc.project.recipe
@@ -1576,7 +1577,7 @@ impl Shape {
     }
 }
 
-fn entropy() -> u64 {
+pub(crate) fn entropy() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64)
 }
 

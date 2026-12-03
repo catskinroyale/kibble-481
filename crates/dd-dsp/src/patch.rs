@@ -2960,6 +2960,47 @@ pub fn factory() -> Vec<Patch> {
             spread: 0.7,
             ..named("Deep Hum", Category::Drone)
         },
+        // sun harp: a bright electric harp, a soft pluck (no click) that sings a long
+        // while, a sine and a soft saw with a glint of FM an octave up; it catches the
+        // light rather than strikes
+        Patch {
+            layers: [
+                Layer {
+                    saw: 0.25,
+                    sine: 1.0,
+                    lpf: 3800.0,
+                    lpf_res: 0.1,
+                    filter_env: env(0.01, 2.2, 0.35, 2.5),
+                    env_amount: 0.8,
+                    key_track: 0.8,
+                    vel_to_filter: 0.4,
+                    amp_env: env(0.012, 3.2, 0.0, 2.8),
+                    pan: -0.2,
+                    vel_to_amp: 0.5,
+                    ..Layer::default()
+                },
+                Layer {
+                    octave: 1,
+                    saw: 0.0,
+                    sine: 1.0,
+                    fm_ratio: 2.0,
+                    fm_depth: 0.3,
+                    fm_decay: 0.8,
+                    lpf: 7000.0,
+                    env_amount: 0.0,
+                    amp_env: env(0.015, 1.6, 0.0, 1.8),
+                    pan: 0.2,
+                    level: 0.3,
+                    vel_to_amp: 0.5,
+                    ..Layer::default()
+                },
+            ],
+            lfo_shape: LfoShape::Sine,
+            lfo_rate: 0.3,
+            lfo_delay: 0.0,
+            spread: 0.6,
+            ..named("Sun Harp", Category::Pluck)
+        },
         Patch::default(),
     ]
 }

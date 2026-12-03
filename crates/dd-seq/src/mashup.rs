@@ -23,6 +23,20 @@ pub fn styles(r: &Recipe) -> Vec<Style> {
     std::iter::once(r.style).chain(r.with.iter().flatten().copied()).collect()
 }
 
+/// Two or three different styles of those offered, chosen at random from `entropy`,
+/// the lead first: two more often than three (three is a lot at once).
+pub fn random_styles(entropy: u64) -> Vec<Style> {
+    let mut rng = crate::rng::Rng::new(entropy);
+    let mut pool: Vec<Style> = Style::ALL.into_iter().filter(|s| s.offered()).collect();
+    let n = if rng.chance(0.65) { 2 } else { 3 };
+    (0..n)
+        .map(|_| {
+            let i = rng.range(0, pool.len() as i32 - 1) as usize;
+            pool.remove(i)
+        })
+        .collect()
+}
+
 /// Whether a recipe is a mashup.
 pub fn is_mashup(r: &Recipe) -> bool {
     r.with.iter().any(Option::is_some)
@@ -147,8 +161,8 @@ mod tests {
         assert_eq!(align(2, Mode::Aeolian, Mode::Lydian), 10);
         // F Lydian (C major's notes) and minor: A minor
         assert_eq!(align(5, Mode::Lydian, Mode::Aeolian), 9);
-        for lead in Mode::ALL.into_iter().chain([Mode::Lydian]) {
-            for mode in Mode::ALL.into_iter().chain([Mode::Lydian]) {
+        for lead in Mode::ALL.into_iter().chain([Mode::Lydian, Mode::Major]) {
+            for mode in Mode::ALL.into_iter().chain([Mode::Lydian, Mode::Major]) {
                 for root in 0..12 {
                     let r = align(root, lead, mode);
                     let shared = scale(r, mode).iter().filter(|p| scale(root, lead).contains(p)).count();
@@ -225,6 +239,24 @@ mod tests {
         let notes = |p: &Project| p.tracks.iter().filter(|t| t.name.ends_with(" · Tarn")).map(|t| t.notes.clone()).collect::<Vec<_>>();
         assert_ne!(notes(&a), notes(&b));
         assert_eq!(notes(&a), notes(&mash(1, Style::Nocturne, [Some(Style::Tarn), None], 32)));
+    }
+
+    /// A random mashup: two or three different styles, all offered, both sizes coming up.
+    #[test]
+    fn random_mashups_vary() {
+        let mut sizes = [0; 4];
+        let mut leads = std::collections::BTreeSet::new();
+        for e in 0..200 {
+            let s = random_styles(e);
+            assert!((2..=3).contains(&s.len()), "{s:?}");
+            assert!(s.iter().all(|x| x.offered()), "{s:?}");
+            assert!(s.iter().enumerate().all(|(i, x)| !s[..i].contains(x)), "{s:?}");
+            sizes[s.len()] += 1;
+            leads.insert(format!("{:?}", s[0]));
+        }
+        assert!(sizes[2] > sizes[3] && sizes[3] > 20, "{sizes:?}");
+        assert!(leads.len() >= 15, "{} leads", leads.len());
+        assert_eq!(random_styles(7), random_styles(7));
     }
 
     /// The leaders: the lead first and last, the others in turn.

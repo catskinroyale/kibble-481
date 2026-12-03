@@ -1,5 +1,5 @@
 //! The Guide (Help › Kibble-481 Guide, ⇧⌘?; elsewhere in the File menu, D43): the
-//! user's sections of the README, read in the app. A contents list on the left, one
+//! user's sections of the README, read in the app, the command line's examples with them. A contents list on the left, one
 //! section at a time on the right. The README is the one text: what it says, the guide
 //! says.
 
@@ -11,8 +11,19 @@ use crate::theme::{APP_NAME, Tokens};
 const README: &str = include_str!("../../../README.md");
 
 /// The README's sections that are about using the app (the rest are for building it).
-const SECTIONS: [&str; 9] =
-    ["The composer", "The instrument", "Playing and recording", "Editing", "Mixing", "Getting it out", "The menus", "Preferences", "About"];
+const SECTIONS: [&str; 11] = [
+    "The composer",
+    "The instrument",
+    "Playing and recording",
+    "Editing",
+    "Mixing",
+    "Getting it out",
+    "Command line",
+    "The settings drawer",
+    "The menus",
+    "Preferences",
+    "About",
+];
 
 /// A run of text in the guide.
 #[derive(Debug, PartialEq)]
@@ -20,6 +31,8 @@ enum Block {
     Heading(String),
     Para(String),
     Item(String),
+    /// A code block's lines, as written.
+    Code(String),
 }
 
 /// (title, blocks) for the opening and each of `SECTIONS`, in the README's order.
@@ -34,8 +47,11 @@ fn parse(md: &str) -> Vec<(String, Vec<Block>)> {
     // the opening, after the title line
     if let Some(first) = parts.next() {
         let body = first.split_once('\n').map(|(_, b)| b).unwrap_or("");
-        // (less the note about the old name)
-        let welcome = blocks(body).into_iter().filter(|b| !matches!(b, Block::Para(p) if p.starts_with("(Formerly"))).collect();
+        // (less the note about the old name, and the commands for building it)
+        let welcome = blocks(body)
+            .into_iter()
+            .filter(|b| !matches!(b, Block::Para(p) if p.starts_with("(Formerly")) && !matches!(b, Block::Code(_)))
+            .collect();
         out.push(("Welcome".to_string(), welcome));
     }
     for part in parts {
@@ -47,11 +63,12 @@ fn parse(md: &str) -> Vec<(String, Vec<Block>)> {
     out
 }
 
-/// Paragraphs, list items and subheadings; code blocks are left out.
+/// Paragraphs, list items, subheadings and code blocks.
 fn blocks(body: &str) -> Vec<Block> {
     let mut out = Vec::new();
     let mut cur: Option<Block> = None;
     let mut fenced = false;
+    let mut code = String::new();
     let flush = |cur: &mut Option<Block>, out: &mut Vec<Block>| {
         if let Some(b) = cur.take() {
             out.push(b);
@@ -59,11 +76,16 @@ fn blocks(body: &str) -> Vec<Block> {
     };
     for line in body.lines() {
         if line.trim_start().starts_with("```") {
-            fenced = !fenced;
             flush(&mut cur, &mut out);
+            if fenced {
+                out.push(Block::Code(std::mem::take(&mut code).trim_end().to_string()));
+            }
+            fenced = !fenced;
             continue;
         }
         if fenced {
+            code.push_str(line);
+            code.push('\n');
             continue;
         }
         let trimmed = line.trim();
@@ -176,6 +198,22 @@ impl Guide {
                                     Block::Para(p) => {
                                         ui.label(inline(p, &t, 13.0));
                                     }
+                                    Block::Code(c) => {
+                                        // as written, in a box, scrolling sideways when a line is long
+                                        egui::Frame::new().fill(t.field).corner_radius(4.0).inner_margin(egui::Margin::same(8)).show(
+                                            ui,
+                                            |ui| {
+                                                ui.set_width(ui.available_width());
+                                                egui::ScrollArea::horizontal().id_salt(c.as_str()).show(ui, |ui| {
+                                                    ui.add(
+                                                        egui::Label::new(egui::RichText::new(c).font(t.mono(11.5)).color(t.text))
+                                                            .extend()
+                                                            .selectable(true),
+                                                    );
+                                                });
+                                            },
+                                        );
+                                    }
                                     Block::Item(p) => {
                                         ui.horizontal_top(|ui| {
                                             ui.label(egui::RichText::new("•").font(t.book(13.0)).color(t.accent));
@@ -214,6 +252,7 @@ mod tests {
                 Block::Item("one more".into()),
                 Block::Item("two".into()),
                 Block::Heading("Sub".into()),
+                Block::Code("code".into()),
                 Block::Para("End.".into()),
             ]
         );

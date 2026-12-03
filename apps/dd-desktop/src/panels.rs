@@ -1375,6 +1375,21 @@ impl App {
                         };
                         ui.label(egui::RichText::new(hint).font(t.font(10.5)).color(t.text_dim));
                         let ready = mashup.pick.len() >= 2;
+                        // the dice: two or three styles picked at random, written with new notes
+                        if widgets::neon_button(ui, "🎲 Random mashup", true)
+                            .on_hover_text("Pick two or three styles at random (the first leads) and write them as a mashup with new notes")
+                            .clicked()
+                        {
+                            mashup.pick = dd_seq::mashup::random_styles(crate::app::entropy());
+                            let lead = mashup.pick[0];
+                            r.style = lead;
+                            r.with = [mashup.pick.get(1).copied(), mashup.pick.get(2).copied()];
+                            r.seed = crate::app::entropy() % 1_000_000;
+                            lead.settle(r);
+                            new_style = Some(lead);
+                            let names = mashup.pick.iter().map(|s| s.label()).collect::<Vec<_>>().join(" + ");
+                            said = Some(format!("Random mashup: {names}, {} leading (seed {})", lead.label(), r.seed));
+                        }
                         if widgets::neon_button(ui, "Make mashup", ready)
                             .on_hover_text("Write the picked styles as one piece over the lead's sections: each section led by one style in turn, the others under it")
                             .clicked()

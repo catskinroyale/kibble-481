@@ -1262,3 +1262,66 @@ generate a mashup of them; mashups saved in a new pane under the styles.
   numbered if taken (`app::save_mashup`), and only the same mashup (recipe, tempo, metre
   and length) is refused, naming the one it matches. A saved mashup is lit while the
   piece is it.
+
+## D49 — The command line in the Guide (2026-12-03)
+
+- Asked whether the docs have good command-line examples: the README had a list of
+  commands and options, no more. Its Command line section is now worked examples, each
+  checked against the tool (the sample output is a real run), with every option the
+  help lists, where the tool lives on each system, and a batch loop for zsh/bash and
+  PowerShell.
+- The Guide shows that section, and the settings drawer's: code blocks are now shown
+  (monospace, selectable, scrolling sideways when long) rather than left out; the
+  opening's build commands are still left out, being for developers.
+
+## D50 — Sunreel: golden, swung, in a major key (2026-12-03)
+
+The brief: bright, golden, uplifting, a late-summer morning drive or sunlit montage, rich
+but never crowded, hopeful and gently nostalgic, with a worn, analogue warble; 84-90 bpm,
+a relaxed, slightly swung half-time feel; E♭ or F major with major sevenths and ninths,
+one or two chords a bar; two electric pianos (a warm Rhodes-style lead in wide maj7,
+add9 and sus2 voicings with gentle tremolo, a softer Wurlitzer- or DX-style piano under it,
+panned apart); an electric harp's short rising and falling arpeggios and glissandos as
+highlights, with chorus and delay; a Juno- or Solina-style string pad with a faint airy
+layer; a round bass on the root and fifth, walking now and then; soft, dusty, sampled
+drums (kick on one and three, a muted snare or rim behind the beat, brushed hats or
+shaker swung, no fills); a few cents of tape warble on the pianos, pads and harp, tape,
+vinyl dust, a medium hall; loose, behind the beat, phrases rising and resolving upward.
+
+- **Name**: none was given; Sunreel (a sunlit reel of film).
+- **Major**: `Mode::Major`, added as Lydian was (not in `Mode::ALL`, so no other style or
+  random recipe meets it; the Score tab shows it with the style). E♭ major by `Style::key`.
+- **Chords**: I maj9, IV maj9, vi9, ii9, iii7, V9sus and V add9, four bars round, a chord a
+  bar; in a phrase's last bar, half the time, the fifth lifts it home on beat three
+  (`chord_secs` 2.8 s, one bar). It ends on I maj9.
+- **Sounds**: the tine piano is GeneralUser GS's Chorused Tine EP (8:4), its chorus the
+  motion in place of tremolo (a SoundFont can't add one, and controller tremolo would be
+  too coarse); the glass piano is its FM electric piano (0:5); the drums its Brush kit
+  (128:40: kick 36, side stick 37, brush 38, hat 42, shaker 82); the bass its finger bass;
+  the pad Dawn Strings (D35); the air the Ambient Electronic font's Airy Choir. New: **Sun
+  Harp** (a sine and a soft saw with a closing filter, 12 ms attack, 3 s decay, a faint FM
+  overtone an octave up), level-matched (-5.1 dB) and kept to Sunreel
+  (`sunreel::SUNREEL_SOUNDS`).
+- **Playing**: the tine chords are voiced wide (the root low, then seventh, third, ninth
+  and fifth at least a third apart), rolled 14 ticks a note, held a beat into the next
+  bar; in the groove, struck again softly on the and of three. In most phrases' last bar
+  three notes step up the scale into the next chord's top voice (the upward lift). The
+  glass piano holds the third, seventh and ninth; the pad holds the root, fifth, third and
+  seventh, a note the last chord shared ringing on rather than struck again. The harp's
+  flourishes (a rising arpeggio of five to seven chord tones in semiquavers, a quarter of
+  them falling, or a nine-note glissando in demisemiquavers) come two to four bars apart.
+  Everything is 4 to 30 ticks behind the beat; the swung quaver falls three-fifths of the
+  way through the beat; the backbeat 24 to 40 ticks late. The beat stops two-fifths of the
+  way into the last section. The warble is `canopy::wobble`: 5 to 7 cents.
+- **Level**: about -16.6 LUFS, peaks -0.6 to -1.4 dBFS over six seeds at 48 bars (before
+  the master came down half a dB). The twenty-three styles before it are unchanged (690
+  pieces' fingerprints and sounds identical to 0.15.0's).
+
+## D51 — A random mashup (2026-12-03)
+
+- Asked: a randomiser on the mashup button. **🎲 Random mashup**, above Make mashup while
+  Mashup is on, picks two styles (65%) or three, all different and all offered
+  (`mashup::random_styles`), sets them as the numbered picks, and writes them with a new
+  seed: the lead sets its tempo, key and (for Deep Field) length as Make mashup does. Any
+  styles may meet, a fast beat with a drone included: the turns (D47) keep one leading at
+  a time, and the picks are left showing to change by hand.

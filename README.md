@@ -77,9 +77,9 @@ fill it. Set the key and
 mode (minor, Dorian, Phrygian, harmonic minor), the seed (◀ ▶ to step through) and the
 density in the Score tab; the same settings always write the same piece.
 
-There are twenty-one **styles**, in six groups in the Score tab (City noir: Nocturne to
+There are twenty-two **styles**, in six groups in the Score tab (City noir: Nocturne to
 Vigil; Orchestral: Homeward, Return, Chamber, Derelict; Electronic: Nebula, Orbit,
-Cinder, Filmstrip; Drone: Strata, Deep Field; Pastoral: Canopy, Tarn; Piano & drone: Glassmere,
+Cinder, Filmstrip, Sunreel; Drone: Strata, Deep Field; Pastoral: Canopy, Tarn; Piano & drone: Glassmere,
 Quiet Hours), each playing the same kinds of section its own way, all
 with the built-in synth, kits and bundled SoundFonts (nothing extra to download):
 
@@ -314,6 +314,20 @@ with the built-in synth, kits and bundled SoundFonts (nothing extra to download)
   minutes a far transmission, a tone gliding into its note over half a minute. Every
   drone is one note from first to last; nothing is struck. About -17 LUFS. Its tracks:
   Drone, Depth, Hum, Glass Pad, Starlight, Signals, Dust and Transmission.
+- **Sunreel** (86 bpm, E♭ major): bright, golden and uplifting, a late-summer morning
+  drive or a slow, sunlit montage; rich and layered but never crowded, hopeful and a
+  little nostalgic. A chord a bar (now and then two), sevenths and ninths throughout. A
+  warm tine electric piano leads, its chords voiced wide and left to ring over the next,
+  rising into each phrase's last chord; a softer, glassier FM electric piano holds the
+  inner tones under it, panned apart. A bright electric harp (the new **Sun Harp**: a
+  soft pluck with a long, singing decay) catches the light every few bars, a short rising
+  arpeggio or glissando into a dotted echo and chorus. A string-machine pad under
+  everything, faint air above; a round bass on the root and fifth, walking now and then;
+  a soft, dusty brush kit, the kick on one and three, a rim (then a brush) laid back on two
+  and four, swung shaker and hats, no fills. The pianos, harp and strings warble a few
+  cents like worn tape, over vinyl dust, soft tape and a medium hall. The pianos open and
+  close it alone. About -16.6 LUFS. Its tracks: Drums, Bass, Tines, Glass EP, Sun Harp,
+  Strings and Air, with tape hiss and vinyl crackle beds.
 
 Choosing a style sets the tempo it suits (change it after if you like) and, unless **New
 seeds keep my sounds and mix** is on, the sounds it is written for. 🎲 New piece and New
@@ -344,7 +358,9 @@ is lit; a new style always brings its own. Every step can be undone.
 
 Switch on **Mashup** at the top of the Score tab's Style pane, then pick two or three
 styles in order (① leads, ② and ③ join it; click one again to take it out) and press
-**Make mashup**. The lead sets the tempo, metre, sections, key, hall and title; each of
+**Make mashup**, or press **🎲 Random mashup** to have two or three styles picked for you
+(two more often than three) and written with new notes, the picks shown numbered so you
+can change them and make it again. The lead sets the tempo, metre, sections, key, hall and title; each of
 the others writes its own parts to the same sections, in the key nearest the lead's
 that uses the same notes (the same tonic where the modes differ by one note; otherwise,
 say, B♭ Lydian beside D minor), and its tracks are named for it (**Drone · Deep
@@ -624,16 +640,125 @@ sort together and never overwrite each other (stems and the Resolve package's fi
 
 ## Command line
 
+`kibble-481-cli` is the same engine without the window: it composes, renders and
+exports exactly as the app does, so it's handy for batches, scripts and a quick listen.
+On a Mac it's inside the app (`Kibble-481.app/Contents/MacOS/kibble-481-cli`); on
+Windows it's `kibble-481-cli.exe` beside `kibble-481.exe`; from a checkout,
+`./target/release/kibble-481-cli` after `cargo build --release`. Run it with nothing
+after it for the full help. On a Mac, to type just `kibble-481-cli`:
+
 ```sh
-kibble-481-cli compose piece.kibble [--style momento] [--seed 42] [--bpm 72] [--bars 32] [--key 2]
-kibble-481-cli demo rain.kibble
-kibble-481-cli render rain.kibble rain.wav [--stem Brass]
-kibble-481-cli midi rain.kibble rain.mid
-kibble-481-cli import megacity.mid megacity.kibble
-kibble-481-cli resolve rain.kibble out/ --photos ~/Pictures/tokyo --fps 25 --hold 8 [--fit-track] [--stems]
-kibble-481-cli video rain.kibble rain.mp4 --photos ~/Pictures/tokyo --fps 25 --transition inout --fade-in 1.5 --fade-out 0.8   # --4k for 3840×2160
-kibble-481-cli patches | fonts
+alias kibble-481-cli=/Applications/Kibble-481.app/Contents/MacOS/kibble-481-cli
 ```
+
+### Compose a piece
+
+```sh
+kibble-481-cli compose night.kibble --style tarn --seed 42 --bars 32
+# "Evening Shore": Tarn, seed 42, A Dorian, 32 bars at 54 bpm, 9 tracks
+```
+
+It prints the title, style, seed, key, length, tempo and how many tracks it wrote. Open
+the `.kibble` in the app to hear and edit it (File › Open…), or render it below.
+
+- `--style` takes nocturne, pursuit, blackout, momento, noir, overcity, derelict,
+  homeward, return, chamber, orbit, nebula, vigil, cinder, filmstrip, strata, canopy,
+  tarn, glassmere, quiet-hours, deep-field or sunreel (Nocturne if left out).
+- `--seed` picks the notes: the same seed, style, key, tempo and length always write the
+  same piece. Leave it out for a new one each time.
+- `--bpm` and `--bars` set the tempo and length (the style's own tempo, and 24 bars, if
+  left out; Deep Field's own ten minutes).
+- `--key` sets the tonic, 0 to 11 from C: 0 C, 2 D, 4 E, 5 F, 7 G, 9 A. Styles with a key
+  of their own (Return, Orbit, Canopy, Tarn, Glassmere, Quiet Hours, Deep Field, Sunreel) set it
+  first; `--key` after that moves it.
+- `--with` mashes one or two more styles up under the first (see Mashups):
+
+```sh
+kibble-481-cli compose drift.kibble --style tarn --with deep-field
+kibble-481-cli compose chase.kibble --style nocturne --with canopy,pursuit --bpm 70 --key 2
+```
+
+`kibble-481-cli demo rain.kibble` writes the hand-written starter, Rain on Neon.
+
+### Hear it, and get it out
+
+```sh
+kibble-481-cli render night.kibble night.wav                 # the mix, 24-bit 48 kHz
+kibble-481-cli render night.kibble drone.wav --stem "Drone"  # one track alone, by its name
+kibble-481-cli midi night.kibble night.mid                   # a standard MIDI file for a DAW
+```
+
+Rendering runs much faster than real time (a 16-bar piece takes a few seconds). A stem
+is named as the track is in the app; in a mashup that includes its style, such as
+`"Drone · Deep Field"`. `render` takes a `.mid` too, played on the app's sounds.
+
+### Bring MIDI in
+
+```sh
+kibble-481-cli import sketch.mid sketch.kibble   # any MIDI file as a project, a track per track
+```
+
+### Photos to DaVinci Resolve, or to a finished video
+
+Both read the photos in a folder and lay them over the soundtrack; the gallery options
+are as the Gallery tab has them, and anything not given is as the `.kibble` file has it.
+
+```sh
+# a Resolve package: the soundtrack, an FCPXML timeline of the photos, EDL markers and a cue list
+kibble-481-cli resolve night.kibble out/ --photos ~/Pictures/harbour --fps 25 --hold 8
+
+# with each track as its own WAV too, for mixing in Fairlight
+kibble-481-cli resolve night.kibble out/ --photos ~/Pictures/harbour --stems
+
+# a finished H.264 video (needs ffmpeg), its MIDI file and cue list beside it
+kibble-481-cli video night.kibble night.mp4 --photos ~/Pictures/harbour --fps 25 \
+    --transition inout --fade-in 1.5 --fade-out 0.8
+kibble-481-cli video night.kibble night-4k.mp4 --photos ~/Pictures/harbour --4k
+```
+
+- `--photos <dir>`: the folder; `--by-date` orders them by the date taken rather than by
+  name.
+- How long each photo stays: `--hold <secs>`, or `--bars-per-image <n>`, or
+  `--with-chords` (a photo per chord); `--fit-track` instead makes the piece as long as
+  the photos need.
+- `--fps 24|25|30|50|60`; `--4k` for 3840×2160 (else 1920×1080).
+- `--transition crossfade|black|cut|in|out|inout` with `--fade`, or `--fade-in` and
+  `--fade-out`; `--first-fade-in <secs>` for the first photo; `--stretch-final-fade`
+  holds the last one's fade to the end of the music.
+
+### Ten pieces to choose from
+
+A shell loop composes and renders a batch, each with its seed in its name (macOS and
+Linux):
+
+```sh
+for seed in 1 2 3 4 5 6 7 8 9 10; do
+  kibble-481-cli compose "glass-$seed.kibble" --style glassmere --seed $seed --bars 32
+  kibble-481-cli render "glass-$seed.kibble" "glass-$seed.wav"
+done
+```
+
+On Windows, in PowerShell:
+
+```powershell
+foreach ($seed in 1..10) {
+  .\kibble-481-cli.exe compose "glass-$seed.kibble" --style glassmere --seed $seed --bars 32
+  .\kibble-481-cli.exe render "glass-$seed.kibble" "glass-$seed.wav"
+}
+```
+
+Then open the one you like in the app: its seed is in the Score tab, so New notes and
+the dials go on from there.
+
+### What's built in
+
+```sh
+kibble-481-cli patches   # the synth's factory sounds, by kind
+kibble-481-cli fonts     # the SoundFonts loaded, and their presets
+```
+
+SoundFonts are read from the bundled `soundfonts` folder, or from `$KIBBLE_SOUNDFONTS`
+if it's set.
 
 ## Layout
 
