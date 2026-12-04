@@ -1325,3 +1325,41 @@ vinyl dust, a medium hall; loose, behind the beat, phrases rising and resolving 
   seed: the lead sets its tempo, key and (for Deep Field) length as Make mashup does. Any
   styles may meet, a fast beat with a drone included: the turns (D47) keep one leading at
   a time, and the picks are left showing to change by hand.
+
+## D52 — Tidier gallery and score panels (2026-12-04)
+
+- **Fades in half seconds**: Fade in, First image fade in and Fade out move in half
+  seconds, like Aim for, and stop half a second short of it (a fade can't outlast the time
+  an image is aimed to be on screen). Values saved finer are rounded to the half second.
+- **Plan and export said things twice**: the calculator keeps the photos, each image's
+  time, what the score holds and what the photos need; the plan keeps only where the
+  images fall (the transition, intro, images' end, outro, the soundtrack). The plan counts
+  its images only when the score can't hold every photo, and the calculator's "Lengthen
+  the score" says how many photos would go unused.
+- **Leave mashup**: a button under the Mashup switch, whenever it is on or the piece is a
+  mashup, writes the piece again as Nocturne at Nocturne's tempo. Switching Mashup off
+  and choosing a style still works; this is the evident way out.
+- **Landscape**: the style group Pastoral (D35) is now called Landscape, for now. Its
+  styles, Canopy and Tarn, and `canopy::PASTORAL_SOUNDS` keep their names.
+- **Write again stays**: asked whether it was redundant. It is the only way to throw away
+  hand edits and get the piece as composed back, with the same seed, tempo and sections
+  (New notes changes the seed; undo only goes back step by step), so it stays. It is
+  greyed out until the piece is edited.
+- **Pachinko is one module**: units A and B and their routing sit in one outlined box
+  headed Pachinko, rather than looking like three separate effects.
+
+## D53 — Taking a section out never silences the rest (2026-12-04)
+
+- Seen: in Deep Field, taking the intro out took the drones out of every other section.
+  A drone is one long note struck in the intro and held to the end, and every way of
+  taking out or rewriting a section dropped the notes *struck* in it, however long they
+  were held.
+- Now, in every style, a note struck in a section and held on past its end keeps the
+  part after it, starting where that section was: when a section is taken out
+  (`Project::delete_section`, or × in the arrangement of an edited piece), when it is
+  shortened (`rearrange_with_notes`: one struck in the bars cut off sounds from the next
+  section's start), and when it is written again (`Track::replace_span`: the tail joins
+  the new section's note of the same key, so the drone isn't struck again). The rest of
+  the score stays as it was, so an intro can be trimmed to two bars or taken out.
+- A note held over a shortened section's end now ends the same distance into what
+  follows (before, it kept its length and so ran further into the next section).

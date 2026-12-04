@@ -73,13 +73,15 @@ edited (and after any of these section changes, which keep the rest of the piece
 is; ⌘Z undoes them), each section's notes move with it, and a section that is new, made
 another part or another length is written again on its own, to its length, the rest as
 they were. In a piece that wasn't composed, a longer section plays its notes again to
-fill it. Set the key and
+fill it. A note struck in a section and held on past it (a drone from the intro) is never
+lost with it: take the intro out, or trim it to two bars, and the drone runs on through
+the rest as before. Set the key and
 mode (minor, Dorian, Phrygian, harmonic minor), the seed (◀ ▶ to step through) and the
 density in the Score tab; the same settings always write the same piece.
 
 There are twenty-two **styles**, in six groups in the Score tab (City noir: Nocturne to
 Vigil; Orchestral: Homeward, Return, Chamber, Derelict; Electronic: Nebula, Orbit,
-Cinder, Filmstrip, Sunreel; Drone: Strata, Deep Field; Pastoral: Canopy, Tarn; Piano & drone: Glassmere,
+Cinder, Filmstrip, Sunreel; Drone: Strata, Deep Field; Landscape: Canopy, Tarn; Piano & drone: Glassmere,
 Quiet Hours), each playing the same kinds of section its own way, all
 with the built-in synth, kits and bundled SoundFonts (nothing extra to download):
 
@@ -368,7 +370,8 @@ Field**). The sections take turns: the lead leads the first and last, the others
 ones between in turn, and whoever isn't leading plays under (the lead about 5 dB down,
 the others about 10), crossfading over two bars. The turns are the tracks' bar
 levels, so you can redraw them. 🎲 New piece and New notes keep the mashup; choosing a
-single style (with Mashup off) leaves it. **Save this mashup** adds it, with its seed,
+single style (with Mashup off) leaves it, and so does **⎋ Leave mashup** under the switch,
+which writes the piece again as Nocturne. **Save this mashup** adds it, with its seed,
 key, tempo and length, to the **Mashups** pane below; save as many as you like (a second
 with the same name is numbered, and one saved already isn't added twice). Click a saved
 one to make it again (it's lit while the piece is that mashup), × to take it out of the
@@ -493,7 +496,7 @@ Load any other `.sf2` from the Sound tab.
   shows notes left out faded and notes added as outlines; playback, WAV and MIDI export
   play them as heard. Double-click a dial to put it back.
 - **Pachinko** (Effects tab): two note gates, A and B, after a eurorack random-gate
-  module. Each drops a ball every step (1/16, 1/8, 1/4 or a bar); it lands left with the
+  module, in one box with their Routing grid. Each drops a ball every step (1/16, 1/8, 1/4 or a bar); it lands left with the
   **Chance** set, else right. Route a track (the Routing grid beside them) to a unit's
   **L** output and it plays only the notes struck in steps whose ball fell left; to its
   **R** output, only the others. One track on L at 30% plays about three steps in ten; a
@@ -597,7 +600,7 @@ sort together and never overwrite each other (stems and the Resolve package's fi
   the tempo. Between them: a **crossfade**, a **fade to black** and up again, or a
   **cut**, with the fade's length yours; or every photo can **fade in** from black as it
   starts, **fade out** to black as it ends, or **fade in and out**, each fade its own
-  length (both fit within the shortest image). Fading out, or in and out, the first photo
+  length in half seconds, shorter than the time aimed for (both fit within the shortest image). Fading out, or in and out, the first photo
   has its own fade in (**First image fade in**: fading out only, the others cut in; in and
   out, 0 keeps it as the others); and **Stretch final fade** draws the last photo's
   fade out on to the very end of the soundtrack, so it reaches black as the reverb tail

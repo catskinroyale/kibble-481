@@ -865,11 +865,21 @@ impl App {
         use dd_seq::pachinko::{Rate, Route, UNITS};
         let p = &mut self.doc.project;
         ui.add_space(6.0);
+        // the two units and their routing in one box: one module, as on a rack
         widgets::inset(ui, |ui| {
+            egui::Frame::new()
+                .stroke(egui::Stroke::new(1.0, t.accent.gamma_multiply(0.45)))
+                .corner_radius(6.0)
+                .inner_margin(egui::Margin::same(6))
+                .show(ui, |ui| {
+            ui.label(egui::RichText::new("Pachinko").font(t.semibold(12.5)).color(t.accent)).on_hover_text(
+                "Two note gates, A and B, after a eurorack random-gate module, and which tracks go through which",
+            );
+            ui.add_space(4.0);
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 for (u, unit) in p.pachinko.iter_mut().enumerate() {
-                    let name = ["Pachinko A", "Pachinko B"][u % UNITS];
+                    let name = ["A", "B"][u % UNITS];
                     fx_strip(
                         ui,
                         t,
@@ -959,6 +969,7 @@ impl App {
             });
                 });
             });
+                });
         });
     }
 
@@ -1311,6 +1322,21 @@ impl App {
                     if dd_seq::mashup::is_mashup(r) && !mashup.on {
                         let names = dd_seq::mashup::styles(r).iter().map(|s| s.label()).collect::<Vec<_>>().join(" + ");
                         ui.label(egui::RichText::new(format!("This piece is a mashup: {names}")).font(t.font(10.5)).color(t.accent));
+                    }
+                    // the way out: one style again, Nocturne, written afresh
+                    if (dd_seq::mashup::is_mashup(r) || mashup.on)
+                        && ui
+                            .button("⎋ Leave mashup")
+                            .on_hover_text("Back to a single style: the piece is written again as Nocturne, at its tempo")
+                            .clicked()
+                    {
+                        mashup.on = false;
+                        mashup.pick.clear();
+                        r.style = Style::Nocturne;
+                        r.with = [None; 2];
+                        Style::Nocturne.settle(r);
+                        new_style = Some(Style::Nocturne);
+                        said = Some("Out of the mashup: Nocturne again".into());
                     }
                     ui.add_space(2.0);
                     // (a style no longer offered only while the piece is in it)
@@ -1737,16 +1763,20 @@ impl App {
                     g.fade = fade as f32;
                 }
             } else {
-                // each image's own fades, up from black and out to it
+                // each image's own fades, up from black and out to it: in half seconds,
+                // each shorter than the time aimed for on screen
+                let fade_max = (((g.hold as f64 - 0.5) / 0.5).floor() * 0.5).max(0.5);
+                let half = |v: f32| ((v as f64 / 0.5).round() * 0.5).clamp(0.0, fade_max) as f32;
+                (g.fade_in, g.fade_out, g.first_fade_in) = (half(g.fade_in), half(g.fade_out), half(g.first_fade_in));
                 let mut fade_in = g.fade_in as f64;
                 let spec = SliderSpec {
                     id: "fade_in",
                     label: "Fade in",
-                    help: "How long each image takes to fade up from black, from the moment it starts (the fades fit within the shortest image)",
+                    help: "How long each image takes to fade up from black, from the moment it starts, in half seconds and shorter than the time on screen (the fades fit within the shortest image)",
                     min: 0.0,
-                    max: MAX_FADE,
-                    default: 1.0,
-                    step: 0.1,
+                    max: fade_max,
+                    default: 1.0_f64.min(fade_max),
+                    step: 0.5,
                     decimals: 1,
                     suffix: " s",
                     ..Default::default()
@@ -1762,9 +1792,9 @@ impl App {
                         "How long the first image takes to fade up from black as it starts, in place of the fade in above (0: the same as the others)"
                     },
                     min: 0.0,
-                    max: MAX_FADE,
+                    max: fade_max,
                     default: 0.0,
-                    step: 0.1,
+                    step: 0.5,
                     decimals: 1,
                     suffix: " s",
                     ..Default::default()
@@ -1781,11 +1811,11 @@ impl App {
                 let spec = SliderSpec {
                     id: "fade_out",
                     label: "Fade out",
-                    help: "How long each image takes to fade out to black, ending as the next starts (the fades fit within the shortest image)",
+                    help: "How long each image takes to fade out to black, ending as the next starts, in half seconds and shorter than the time on screen (the fades fit within the shortest image)",
                     min: 0.0,
-                    max: MAX_FADE,
-                    default: 1.0,
-                    step: 0.1,
+                    max: fade_max,
+                    default: 1.0_f64.min(fade_max),
+                    step: 0.5,
                     decimals: 1,
                     suffix: " s",
                     ..Default::default()
@@ -1923,9 +1953,14 @@ impl App {
                 ),
                 std::cmp::Ordering::Greater => (
                     format!(
-                        "Lengthen the score by {} bars ({score_bars} → {}) to fit them all.",
+                        "Lengthen the score by {} bars ({score_bars} → {}) to fit them all{}.",
                         c.needed_bars - score_bars,
-                        c.needed_bars
+                        c.needed_bars,
+                        if n_photos > plan.images {
+                            format!(": as it stands the last {} won't be used", n_photos - plan.images)
+                        } else {
+                            String::new()
+                        }
                     ),
                     t.caution,
                 ),
@@ -2130,28 +2165,24 @@ impl App {
             }
             widgets::divider(ui);
             widgets::subtitle(ui, "The plan", "Where the images fall in the score as it stands");
+            // (the photos, each image's time and what the score holds are the calculator's)
             let (lo, hi) = plan.holds();
-            let held = if plan.images > 0 && (hi - lo).abs() < 0.05 {
-                format!("{:.1} s each", lo)
-            } else {
-                format!("{:.1}–{:.1} s each", if plan.images > 0 { lo } else { 0.0 }, hi)
-            };
+            let varying = if plan.images > 0 && (hi - lo).abs() >= 0.05 { format!(", {lo:.1}–{hi:.1} s each") } else { String::new() };
+            // (the count only where the score can't hold every photo; the calculator says why)
+            let count = if plan.images == n_photos { String::new() } else { format!("{} images{varying}  ·  ", plan.images) };
+            let count = if count.is_empty() && !varying.is_empty() { format!("{}  ·  ", varying.trim_start_matches(", ")) } else { count };
             let lines = [
-                format!("{} images, {held}; {}", plan.images, g.transition.label().to_lowercase()),
-                format!("Intro {}  ·  images to {}  ·  outro {}", timecode(plan.intro), timecode(plan.end), timecode(plan.outro)),
+                format!(
+                    "{count}{}  ·  intro {}  ·  images to {}  ·  outro {}",
+                    g.transition.label(),
+                    timecode(plan.intro),
+                    timecode(plan.end),
+                    timecode(plan.outro)
+                ),
                 format!("Soundtrack {} ({} bars) with its tail", timecode(plan.audio()), plan.bars()),
             ];
             for l in lines {
                 widgets::note(ui, l, "");
-            }
-            if !photos.is_empty() && (photos.len() as u32) > plan.images {
-                let msg = format!(
-                    "The score holds {} images but there are {} photos: the last {} won't be used. Lengthen the score, or shorten the time on screen.",
-                    plan.images,
-                    photos.len(),
-                    photos.len() as u32 - plan.images
-                );
-                widgets::note(ui, egui::RichText::new(msg).color(t.caution).text(), "");
             }
             widgets::divider(ui);
             widgets::subtitle(ui, "Reorder images", "The order the photos appear in, in both exports");

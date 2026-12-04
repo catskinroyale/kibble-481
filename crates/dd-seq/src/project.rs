@@ -273,6 +273,14 @@ impl Track {
     /// it begins, unless it is held right through it and `src` holds one right through it
     /// too (the rain, a drone held from the start); the new notes end with the span.
     pub fn replace_span(&mut self, a: u32, b: u32, src: Option<&Track>) {
+        // a note struck in the span and held on past its end (a drone from the intro)
+        // keeps sounding after it: what follows the span is left as it was
+        let tails: Vec<Note> = self
+            .notes
+            .iter()
+            .filter(|n| n.start >= a && n.start < b && n.end() > b)
+            .map(|n| Note { start: b, len: n.end() - b, ..*n })
+            .collect();
         self.notes.retain(|n| n.start < a || n.start >= b);
         let through = src.is_some_and(|s| s.notes.iter().any(|m| m.start < a && m.end() >= b));
         for n in self.notes.iter_mut().filter(|n| n.start < a && n.end() > a) {
@@ -284,6 +292,14 @@ impl Track {
         if let Some(src) = src {
             self.notes.extend(src.notes.iter().filter(|n| n.start >= a && n.start < b).map(|n| Note { len: n.len.min(b - n.start), ..*n }));
             self.ctrls.extend(src.ctrls.iter().filter(|c| c.tick >= a && c.tick < b).copied());
+        }
+        // a tail joins a new note of its key still sounding at the span's end, so the
+        // drone isn't struck again there
+        for tail in tails {
+            match self.notes.iter_mut().find(|n| n.key == tail.key && n.start >= a && n.start < b && n.end() == b) {
+                Some(n) => n.len = tail.end() - n.start,
+                None => self.notes.push(tail),
+            }
         }
         self.sort();
     }
@@ -647,8 +663,11 @@ impl Project {
     /// taking each block's notes and controllers with it as well as its bar levels. A
     /// block made longer plays its notes again from its start to fill the new bars; one
     /// made shorter loses those past its new end; a new one is empty. A note held over a
-    /// block's end into the next is held as long as before, and one held to the piece's
-    /// end is held to the new end.
+    /// block's end into the next is held as far into it as before (as long as before,
+    /// when the block plays again), and one held to the piece's end is held to the new
+    /// end. A note held on out of a block taken out, or out of the bars cut off a block,
+    /// isn't lost with it: it sounds from the next block kept (a drone struck in the
+    /// intro runs on when the intro is trimmed or taken out).
     ///
     /// [`rearrange`]: Project::rearrange
     pub fn rearrange_with_notes(&mut self, blocks: &[Block], origin: &[Option<usize>]) {
@@ -669,12 +688,44 @@ impl Project {
         let new_blocks_end = at * bar_t;
         // anything past the sections (the piece held on after them) moves with the end
         let new_end = new_blocks_end + old_end.saturating_sub(old_blocks_end);
+        // the old blocks the new arrangement keeps, and which one a tick was in
+        let kept: Vec<bool> = (0..old.len()).map(|j| origin.contains(&Some(j))).collect();
+        let block_of = |tick: u32| old.iter().position(|&(a, b)| tick >= a && tick < b);
         for t in self.tracks.iter_mut() {
             let mut notes = Vec::new();
             let mut ctrls = Vec::new();
             for (i, from) in origin.iter().enumerate() {
-                let Some(&(oa, ob)) = from.and_then(|j| old.get(j)) else { continue };
+                let Some(j) = *from else { continue };
+                let Some(&(oa, ob)) = old.get(j) else { continue };
                 let (old_len, new_len, na) = (ob - oa, blocks[i].bars.max(1) * bar_t, starts[i]);
+                // where a note held over the block's end now ends: to the new end if it
+                // was held to the end; the same distance into what follows if the
+                // block is no longer than it was; else (the block plays again) as long
+                // as before
+                let held = |n: &Note, off: u32| -> u32 {
+                    if n.end() >= old_end {
+                        new_end - (na + off)
+                    } else if new_len <= old_len {
+                        (new_len - off + (n.end() - ob)).min(new_end - (na + off))
+                    } else {
+                        n.len.min(new_end - (na + off))
+                    }
+                };
+                // a note struck in a block taken out, or cut off the end of a shortened
+                // one, held on into this block, keeps sounding from this block's start
+                // (the drone of an intro taken out); only the first block kept after it
+                // takes it
+                for n in t.notes.iter().filter(|n| n.start < oa && n.end() > oa) {
+                    let Some(k) = block_of(n.start) else { continue };
+                    let cut_off = k + 1 == j && kept[k] && {
+                        let ki = origin.iter().position(|o| *o == Some(k)).unwrap_or(0);
+                        n.start - old[k].0 >= blocks[ki].bars.max(1) * bar_t
+                    };
+                    if (!kept[k] && (k + 1..j).all(|m| !kept[m])) || cut_off {
+                        let len = if n.end() <= ob { (n.end() - oa).min(new_len) } else { held(n, 0) };
+                        notes.push(Note { start: na, len: len.max(1), ..*n });
+                    }
+                }
                 let mut shift = 0;
                 while shift < new_len {
                     for n in t.notes.iter().filter(|n| n.start >= oa && n.start < ob) {
@@ -682,13 +733,7 @@ impl Project {
                         if off >= new_len {
                             continue;
                         }
-                        let len = if n.end() >= old_end && shift == 0 {
-                            new_end - (na + off)
-                        } else if n.end() <= ob || shift > 0 {
-                            n.len.min(new_len - off)
-                        } else {
-                            n.len.min(new_end - (na + off))
-                        };
+                        let len = if shift > 0 || (n.end() <= ob && n.end() < old_end) { n.len.min(new_len - off) } else { held(n, off) };
                         notes.push(Note { start: na + off, len: len.max(1), ..*n });
                     }
                     for c in t.ctrls.iter().filter(|c| c.tick >= oa && c.tick < ob) {
@@ -851,6 +896,11 @@ impl Project {
         let Some(&(a, b)) = self.block_ticks().get(i) else { return };
         let len = b - a;
         for t in self.tracks.iter_mut() {
+            // a note struck in the section and held on past it (a drone from the intro)
+            // keeps the part after it, from where the section was
+            for n in t.notes.iter_mut().filter(|n| n.start >= a && n.start < b && n.end() > b) {
+                (n.start, n.len) = (b, n.end() - b);
+            }
             t.notes.retain(|n| n.start < a || n.start >= b);
             for n in t.notes.iter_mut() {
                 if n.start >= b {
@@ -930,5 +980,82 @@ mod share_tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod held_tests {
+    use super::*;
+
+    const BAR: u32 = 960 * 4;
+
+    /// Intro 4 bars, Neon 8, Fade 4; a drone struck at the start and held to the end,
+    /// another struck in the intro's last bar and held into the Fade, and short notes.
+    fn piece() -> Project {
+        let mut p = Project { length_bars: 16, meter: (4, 4), ..Project::default() };
+        p.sections = [(0, Part::Intro), (4, Part::Neon), (12, Part::Fade)]
+            .map(|(bar, part)| Section { bar, name: part.label().into(), part: Some(part), seed: None })
+            .to_vec();
+        let n = |start: u32, len: u32, key: u8| Note { start, len, key, vel: 80 };
+        let track = Track {
+            notes: vec![n(0, 16 * BAR, 38), n(3 * BAR, 10 * BAR, 45), n(BAR, BAR / 2, 70), n(5 * BAR, BAR / 2, 72)],
+            ..Track::default()
+        };
+        p.tracks = vec![track];
+        p
+    }
+
+    fn sounding(p: &Project, key: u8, tick: u32) -> bool {
+        p.tracks[0].notes.iter().any(|n| n.key == key && n.start <= tick && n.end() > tick)
+    }
+
+    /// Taking the intro out keeps the drones it struck: the rest of the score is as it was.
+    #[test]
+    fn deleting_the_intro_keeps_its_drones() {
+        let mut p = piece();
+        p.delete_section(0);
+        assert_eq!(p.length_bars, 12);
+        for bar in 0..12 {
+            assert!(sounding(&p, 38, bar * BAR), "the drone at bar {bar}");
+        }
+        assert!(sounding(&p, 45, 0) && sounding(&p, 45, 8 * BAR) && !sounding(&p, 45, 9 * BAR));
+        // the intro's own short note goes with it; the Neon's moves up
+        assert!(!p.tracks[0].notes.iter().any(|n| n.key == 70));
+        assert!(p.tracks[0].notes.iter().any(|n| n.key == 72 && n.start == BAR));
+    }
+
+    /// The same taken out in the arrangement (an edited piece), and the intro trimmed to
+    /// two bars: the drones still run through what follows, ending where they did.
+    #[test]
+    fn trimming_or_removing_the_intro_keeps_its_drones() {
+        let mut p = piece();
+        let blocks = p.arrangement();
+        p.rearrange_with_notes(&blocks[1..], &[Some(1), Some(2)]);
+        assert_eq!(p.length_bars, 12);
+        assert!((0..12).all(|bar| sounding(&p, 38, bar * BAR)));
+        assert!(sounding(&p, 45, 0) && sounding(&p, 45, 8 * BAR) && !sounding(&p, 45, 9 * BAR));
+
+        let mut p = piece();
+        let mut blocks = p.arrangement();
+        blocks[0].bars = 2;
+        p.rearrange_with_notes(&blocks, &[Some(0), Some(1), Some(2)]);
+        assert_eq!(p.length_bars, 14);
+        assert!((0..14).all(|bar| sounding(&p, 38, bar * BAR)));
+        // struck in the bar cut off: from the Neon's start (bar 2) to the Fade's first bar
+        assert!(sounding(&p, 45, 2 * BAR) && sounding(&p, 45, 10 * BAR) && !sounding(&p, 45, 11 * BAR));
+        assert!(p.tracks[0].notes.iter().any(|n| n.key == 70 && n.start == BAR));
+    }
+
+    /// Writing the intro again keeps its drones sounding after it, joined to the new
+    /// intro's note of the same key rather than struck again.
+    #[test]
+    fn rewriting_the_intro_keeps_its_drones() {
+        let mut p = piece();
+        let src = Track { notes: vec![Note { start: 0, len: 4 * BAR, key: 38, vel: 60 }], ..Track::default() };
+        p.tracks[0].replace_span(0, 4 * BAR, Some(&src));
+        let drones: Vec<&Note> = p.tracks[0].notes.iter().filter(|n| n.key == 38).collect();
+        assert_eq!(drones.len(), 1);
+        assert_eq!((drones[0].start, drones[0].end()), (0, 16 * BAR));
+        assert!(sounding(&p, 45, 4 * BAR) && !sounding(&p, 45, 3 * BAR));
     }
 }

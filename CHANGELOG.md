@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.15.2 — 2026-12-04
+
+- **Taking out a section keeps the rest of the score**: a note struck in a section and
+  held on past it, such as Deep Field's drones from the intro, used to vanish from every
+  other section when that section was deleted, trimmed or written again. Now it runs on
+  as before, in every style, so an intro can be cut to two bars or taken out.
+- **⎋ Leave mashup** (Score tab, under the Mashup switch): one click out of a mashup,
+  back to Nocturne.
+- **Pastoral is now Landscape** in the style groups (Canopy, Tarn).
+- **Pachinko is one module**: units A and B and their Routing grid sit in one box.
+- **Gallery fades in half seconds**: Fade in, First image fade in and Fade out move in
+  half seconds and stay shorter than the time aimed for.
+- **Plan and export says each thing once**: the calculator has the photos, each image's
+  time and what the score holds and needs (and how many photos would go unused); the
+  plan just shows where the images fall.
+
 ## 0.15.1 — 2026-12-03
 
 - **Sunreel**, a new style: bright, golden and uplifting, a late-summer morning drive.

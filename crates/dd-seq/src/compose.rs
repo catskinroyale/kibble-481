@@ -228,7 +228,7 @@ impl Style {
             "Built on a drone that never stops: deep, luminous, turning or adrift in space",
             &[Style::Strata, Style::Lumen, Style::Mantra, Style::DeepField],
         ),
-        ("Pastoral", "Beatless and warm, outdoors: field sounds, soft pads, keys and a drone", &[Style::Canopy, Style::Tarn]),
+        ("Landscape", "Beatless and warm, outdoors: field sounds, soft pads, keys and a drone", &[Style::Canopy, Style::Tarn]),
         ("Piano & drone", "Beatless and sparse: a single piano line over a drone, little else", &[Style::Glassmere, Style::QuietHours]),
     ];
 
@@ -3848,6 +3848,32 @@ mod tests {
     }
 
     use super::*;
+
+    /// Taking out a section never silences the rest of the score: in every style, a
+    /// track held on out of the first section (Deep Field's drones, say) still sounds
+    /// where the second section began, now the first.
+    #[test]
+    fn taking_out_the_first_section_keeps_the_rest() {
+        // (how many notes struck in a first section are held on out of it: the case)
+        let mut held_out = 0;
+        for style in Style::ALL {
+            let mut r = Recipe { style, ..Recipe::random(11) };
+            style.settle(&mut r);
+            let mut p = compose(&r, style.tempo(), style.meter().unwrap_or((4, 4)), style.bars().unwrap_or(48));
+            let Some(&(_, b)) = p.block_ticks().first() else { continue };
+            let sounding = |p: &Project, at: u32| -> Vec<bool> {
+                p.tracks.iter().map(|t| t.notes.iter().any(|n| n.start <= at && n.end() > at)).collect()
+            };
+            let before = sounding(&p, b);
+            held_out += p.tracks.iter().flat_map(|t| &t.notes).filter(|n| n.start < b && n.end() > b).count();
+            p.delete_section(0);
+            let after = sounding(&p, 0);
+            for (k, (was, now)) in before.iter().zip(&after).enumerate() {
+                assert!(!was || *now, "{style:?}: the {} went quiet", p.tracks[k].name);
+            }
+        }
+        assert!(held_out > 10, "{held_out}");
+    }
     use crate::fonts::FontBank;
     use crate::timeline::Timeline;
 
