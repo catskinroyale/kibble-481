@@ -38,7 +38,7 @@ pub enum Action {
 }
 
 /// Every item with a fixed id, and what it asks for.
-const ITEMS: [(&str, Action); 17] = [
+const ITEMS: [(&str, Action); 18] = [
     ("about", Action::About),
     ("preferences", Action::Preferences),
     ("guide", Action::Guide),
@@ -56,6 +56,7 @@ const ITEMS: [(&str, Action); 17] = [
     ("export-stems", Action::ExportStems),
     ("export-resolve", Action::ExportResolve),
     ("export-video-hd", Action::ExportVideo(VideoSize::Hd)),
+    ("export-video-preview", Action::ExportVideo(VideoSize::Preview)),
 ];
 
 fn action(id: &str) -> Option<Action> {
@@ -115,6 +116,7 @@ impl MacMenu {
                 &item("export-resolve", "Gallery for DaVinci Resolve…", None),
                 &item("export-video-hd", &format!("Gallery as {} Video…", VideoSize::Hd.label()), None),
                 &item("export-video-4k", &format!("Gallery as {} Video…", VideoSize::Uhd.label()), None),
+                &item("export-video-preview", "Gallery as a Quick Preview Video (480p)…", None),
             ],
         )
         .ok()?;

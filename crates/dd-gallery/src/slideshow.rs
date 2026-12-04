@@ -129,16 +129,20 @@ pub enum VideoSize {
     Hd,
     /// 4K UHD, 3840×2160.
     Uhd,
+    /// A quick look, 854×480: a fraction of HD's pixels, encoded fast, to see the
+    /// timing before the full render. The soundtrack is the same.
+    Preview,
 }
 
 impl VideoSize {
-    pub const ALL: [VideoSize; 2] = [VideoSize::Hd, VideoSize::Uhd];
+    pub const ALL: [VideoSize; 3] = [VideoSize::Hd, VideoSize::Uhd, VideoSize::Preview];
 
     /// Width and height in pixels.
     pub fn dims(self) -> (u32, u32) {
         match self {
             VideoSize::Hd => (1920, 1080),
             VideoSize::Uhd => (3840, 2160),
+            VideoSize::Preview => (854, 480),
         }
     }
 
@@ -146,6 +150,7 @@ impl VideoSize {
         match self {
             VideoSize::Hd => "HD",
             VideoSize::Uhd => "4K",
+            VideoSize::Preview => "quick preview",
         }
     }
 }

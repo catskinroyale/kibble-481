@@ -232,6 +232,9 @@ pub struct App {
     /// The calculator's proposed section lengths, while the user tries them.
     pub(crate) fit: Option<crate::panels::FitPlan>,
     pub(crate) status: String,
+    /// The size of the video being exported (a quick preview isn't kept as the
+    /// gallery's choice).
+    pub(crate) video_size: dd_gallery::slideshow::VideoSize,
     pub(crate) about: crate::about::About,
     pub(crate) prefs: crate::prefs::Prefs,
     pub(crate) guide: crate::guide::Guide,
@@ -317,6 +320,7 @@ impl App {
             asking: None,
             fit: None,
             status: String::new(),
+            video_size: Default::default(),
             about: Default::default(),
             prefs: Default::default(),
             guide: Default::default(),
@@ -1184,9 +1188,14 @@ impl App {
         });
     }
 
-    /// Export the gallery as a video of `size` (kept as the gallery's choice).
+    /// Export the gallery as a video of `size` (kept as the gallery's choice, unless it
+    /// is a quick preview).
     pub(crate) fn export_video(&mut self, size: dd_gallery::slideshow::VideoSize) {
-        self.doc.gallery.video = size;
+        let preview = size == dd_gallery::slideshow::VideoSize::Preview;
+        if !preview {
+            self.doc.gallery.video = size;
+        }
+        self.video_size = size;
         if self.doc.gallery.folder.is_none() {
             self.status = "Choose a photo folder on the Gallery tab first: the video shows its photos".into();
             return;
@@ -1199,7 +1208,7 @@ impl App {
         let d = rfd::AsyncFileDialog::new()
             .add_filter("MPEG-4 video", &["mp4"])
             .add_filter("QuickTime movie", &["mov"])
-            .set_file_name(format!("{}.mp4", self.version_name()));
+            .set_file_name(format!("{}{}.mp4", self.version_name(), if preview { " preview" } else { "" }));
         self.ask(Want::Video, Kind::Save, d);
     }
 
@@ -1208,8 +1217,11 @@ impl App {
             Some(e) if e == "mp4" || e == "mov" => path,
             _ => path.with_extension("mp4"),
         };
-        let (doc, fonts) = (self.doc.clone(), self.fonts.clone());
-        self.start_job("Rendering the video", move |progress, cancel| {
+        let (mut doc, fonts) = (self.doc.clone(), self.fonts.clone());
+        doc.gallery.video = self.video_size;
+        let what =
+            if self.video_size == dd_gallery::slideshow::VideoSize::Preview { "Rendering a quick preview" } else { "Rendering the video" };
+        self.start_job(what, move |progress, cancel| {
             let made = dd_gallery::video::export_video(&doc, &fonts, &path, progress, cancel)?;
             let unread = match made.unread.len() {
                 0 => String::new(),
@@ -1486,9 +1498,11 @@ impl App {
                     let (w, h) = size.dims();
                     if ui
                         .button(format!("Gallery as {} video…", size.label()))
-                        .on_hover_text(format!(
-                            "Your photos over the soundtrack with the gallery's transition, {w}×{h} H.264 at its frame rate (needs ffmpeg)"
-                        ))
+                        .on_hover_text(if size == dd_gallery::slideshow::VideoSize::Preview {
+                            format!("A quick look at the timing: {w}×{h}, rendered fast, with the full-quality soundtrack (needs ffmpeg)")
+                        } else {
+                            format!("Your photos over the soundtrack with the gallery's transition, {w}×{h} H.264 at its frame rate (needs ffmpeg)")
+                        })
                         .clicked()
                     {
                         ui.close();

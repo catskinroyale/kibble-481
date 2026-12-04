@@ -23,7 +23,8 @@ const USAGE: &str = "kibble-481-cli: Kibble-481 from the command line
                                                soundtrack, FCPXML timeline, EDL markers and cues
   kibble-481-cli video <in.kibble> <out.mp4|.mov> [gallery options]
                                                the photos over the soundtrack as a 1080p (or with
-                                               --4k, 2160p) H.264 video at the frame rate (needs ffmpeg), with
+                                               --4k, 2160p; with --preview, a quick 480p to check the
+                                               timing) H.264 video at the frame rate (needs ffmpeg), with
                                                its MIDI file and cue list beside it
   kibble-481-cli patches                           list the synth's factory patches
   kibble-481-cli fonts                             list the loaded SoundFonts and their presets
@@ -31,7 +32,7 @@ const USAGE: &str = "kibble-481-cli: Kibble-481 from the command line
 Gallery options (else as the .kibble file has them):
   --photos <dir> [--by-date] [--fps 24|25|30|50|60] [--hold <secs>] [--bars-per-image <n>] [--with-chords]
   [--transition crossfade|black|cut|in|out|inout] [--fade <secs>] [--fade-in <secs>]
-  [--fade-out <secs>] [--first-fade-in <secs>] [--stretch-final-fade] [--fit-track] [--4k]
+  [--fade-out <secs>] [--first-fade-in <secs>] [--stretch-final-fade] [--fit-track] [--4k | --preview]
 
 SoundFonts are read from $KIBBLE_SOUNDFONTS or the bundled soundfonts folder.";
 
@@ -112,6 +113,9 @@ fn gallery_flags(args: &[String], doc: &mut Document) -> Result<(), String> {
     }
     if args.iter().any(|a| a == "--4k") {
         g.video = dd_gallery::slideshow::VideoSize::Uhd;
+    }
+    if args.iter().any(|a| a == "--preview") {
+        g.video = dd_gallery::slideshow::VideoSize::Preview;
     }
     if args.iter().any(|a| a == "--stretch-final-fade") {
         g.stretch_final_fade = true;

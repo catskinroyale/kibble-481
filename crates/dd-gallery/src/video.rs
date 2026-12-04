@@ -54,9 +54,16 @@ fn encoder(ff: &Path, size: VideoSize) -> Vec<String> {
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
     let has = |name: &str| list.lines().any(|l| l.split_whitespace().nth(1) == Some(name));
-    // the system encoders' rate, four times as many pixels in 4K
-    let rate = if size == VideoSize::Uhd { "60M" } else { "16M" };
-    let v: &[&str] = if has("libx264") {
+    // the system encoders' rate, four times as many pixels in 4K; a preview is quick
+    // rather than fine
+    let rate = match size {
+        VideoSize::Uhd => "60M",
+        VideoSize::Hd => "16M",
+        VideoSize::Preview => "3M",
+    };
+    let v: &[&str] = if has("libx264") && size == VideoSize::Preview {
+        &["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-tune", "stillimage", "-profile:v", "high"]
+    } else if has("libx264") {
         &["-c:v", "libx264", "-preset", "medium", "-crf", "17", "-tune", "stillimage", "-profile:v", "high"]
     } else if has("h264_videotoolbox") {
         &["-c:v", "h264_videotoolbox", "-b:v", rate, "-profile:v", "high"]
@@ -428,6 +435,41 @@ mod tests {
         let info = probe(&out, "stream=width,height,r_frame_rate");
         assert!(info.contains("width=3840") && info.contains("height=2160") && info.contains("r_frame_rate=24/1"), "{info}");
         // the photo, scaled to fit, from 2 s
+        let red = pixel(&out, 60);
+        assert!(red[0] > 230 && red[1] < 40, "{red:?}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A quick preview: 854×480, the same frames and timings.
+    #[test]
+    fn preview_video_is_854_by_480() {
+        if ffmpeg().is_none() {
+            eprintln!("no ffmpeg: skipped");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("kibble-video-preview-{}", std::process::id()));
+        let photos = dir.join("photos");
+        std::fs::create_dir_all(&photos).unwrap();
+        bmp(&photos.join("1.bmp"), 64, 48, [250, 20, 20]);
+        let r = dd_seq::compose::Recipe { seed: 7, ..Default::default() };
+        let p = dd_seq::compose::compose(&r, 120.0, (4, 4), 8);
+        let gallery = Slideshow {
+            folder: Some(photos.clone()),
+            hold: 4.0,
+            exact: true,
+            follow_music: false,
+            intro_bars: 1,
+            transition: Transition::Cut,
+            fps: 24,
+            video: VideoSize::Preview,
+            ..Slideshow::default()
+        };
+        let doc = Document { project: p, gallery, ..Document::default() };
+        let out = dir.join("gallery.mp4");
+        let made = export_video(&doc, &FontBank::default(), &out, &AtomicU32::new(0), &AtomicBool::new(false)).unwrap();
+        assert_eq!(made.dims, (854, 480));
+        let info = probe(&out, "stream=width,height,r_frame_rate");
+        assert!(info.contains("width=854") && info.contains("height=480") && info.contains("r_frame_rate=24/1"), "{info}");
         let red = pixel(&out, 60);
         assert!(red[0] > 230 && red[1] < 40, "{red:?}");
         std::fs::remove_dir_all(&dir).unwrap();

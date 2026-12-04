@@ -1363,3 +1363,18 @@ vinyl dust, a medium hall; loose, behind the beat, phrases rising and resolving 
   the score stays as it was, so an intro can be trimmed to two bars or taken out.
 - A note held over a shortened section's end now ends the same distance into what
   follows (before, it kept its length and so ran further into the next section).
+
+## D54 — A quick preview video (2026-12-04)
+
+- Asked: a very quick video export, to see what the full render will look like, the
+  soundtrack's quality unchanged. `VideoSize::Preview` is 854×480 (16:9 at VGA's
+  height), encoded by x264 at `veryfast`, CRF 23 (3 Mb/s with the system encoders),
+  at the gallery's frame rate, so every change and fade lands on the frame it will in
+  HD. The soundtrack is rendered and muxed exactly as for HD and 4K.
+- In the app: **Export quick preview video…** in Plan and export, beside HD and 4K, and
+  **Gallery as a Quick Preview Video (480p)…** in the Export menu; the file is named
+  "… preview.mp4". The gallery keeps HD or 4K as its choice (a preview isn't saved in
+  the document, so the command line's `video` without a flag still makes the real one).
+  From the command line: `video … --preview`.
+- Measured, 12 photos of 4000×3000 over a 130 s piece with crossfades: 18.7 s for HD,
+  8.4 s for the preview, of which about 4 s is the soundtrack (the same for both).

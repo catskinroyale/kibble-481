@@ -2228,9 +2228,15 @@ impl App {
                         let (w, h) = size.dims();
                         if ui
                             .add_enabled(!photos.is_empty(), egui::Button::new(format!("Export {} video…", size.label())))
-                            .on_hover_text(format!(
-                                "Your photos over the soundtrack with this transition, as a {w}×{h} H.264 video at the frame rate above (needs ffmpeg)"
-                            ))
+                            .on_hover_text(if size == dd_gallery::slideshow::VideoSize::Preview {
+                                format!(
+                                    "A quick look at the timing: a small {w}×{h} video, rendered and encoded fast. The soundtrack is the full-quality mix, as in the others (needs ffmpeg)"
+                                )
+                            } else {
+                                format!(
+                                    "Your photos over the soundtrack with this transition, as a {w}×{h} H.264 video at the frame rate above (needs ffmpeg)"
+                                )
+                            })
                             .on_disabled_hover_text("Choose a photo folder first")
                             .clicked()
                         {

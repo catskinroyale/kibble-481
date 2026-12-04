@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.15.3 — 2026-12-04
+
+- **Quick preview video**: see what the video will look like in a fraction of the time.
+  **Export quick preview video…** (Gallery tab, Plan and export) or **Gallery as a Quick
+  Preview Video (480p)…** (Export menu) renders the slideshow at 854×480, encoded fast, at
+  the gallery's frame rate, so every change and fade lands where it will in HD. The
+  soundtrack is the same full-quality mix. The pictures take about a third of the time HD's
+  do; the gallery keeps HD or 4K as its choice for the real render. From the command line:
+  `video … --preview`.
+
 ## 0.15.2 — 2026-12-04
 
 - **Taking out a section keeps the rest of the score**: a note struck in a section and

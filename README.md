@@ -628,7 +628,10 @@ sort together and never overwrite each other (stems and the Resolve package's fi
   that order (**Your order** under Photos); photos added later go at the end.
 - **Gallery as HD or 4K video** (Export menu, or Plan and export): the same photos over the
   soundtrack as a finished 1920×1080 (HD) or 3840×2160 (4K UHD) H.264 video (`.mp4` or `.mov`, AAC audio, Rec. 709)
-  at the gallery's frame rate (24, 25, 30, 50 or 60). Every frame is drawn from the same
+  at the gallery's frame rate (24, 25, 30, 50 or 60). A **quick preview** renders the same
+  video at 854×480, encoded fast, to check the timing and fades before the full render;
+  its soundtrack is the same full-quality mix, and the gallery keeps HD or 4K as its
+  choice. Every frame is drawn from the same
   schedule as the Resolve timeline, so each change and fade lands on the frame the
   timeline and markers give, and the video runs exactly as long as the soundtrack with
   its tail (to the next whole frame). Photos are scaled to fit, with black bars around
@@ -724,7 +727,8 @@ kibble-481-cli video night.kibble night-4k.mp4 --photos ~/Pictures/harbour --4k
 - How long each photo stays: `--hold <secs>`, or `--bars-per-image <n>`, or
   `--with-chords` (a photo per chord); `--fit-track` instead makes the piece as long as
   the photos need.
-- `--fps 24|25|30|50|60`; `--4k` for 3840×2160 (else 1920×1080).
+- `--fps 24|25|30|50|60`; `--4k` for 3840×2160 (else 1920×1080); `--preview` for a quick
+  854×480 look at the timing, encoded fast (the soundtrack is the same full-quality mix).
 - `--transition crossfade|black|cut|in|out|inout` with `--fade`, or `--fade-in` and
   `--fade-out`; `--first-fade-in <secs>` for the first photo; `--stretch-final-fade`
   holds the last one's fade to the end of the music.
