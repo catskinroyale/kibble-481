@@ -30,17 +30,6 @@ impl Prefs {
                 ui.add_space(4.0);
                 ui.checkbox(&mut settings.sleep_priority, "Sleep priority")
                     .on_hover_text("Let the computer sleep while Kibble-481 is open: the sound output pauses when it's not needed");
-                ui.label(
-                    egui::RichText::new(format!(
-                        "On: after {} s of silence with playback stopped, the sound output pauses so the computer can sleep \
-                         (a running output keeps it awake). It starts again the moment anything plays, though the first note \
-                         from a keyboard after a pause may come a moment late.\nOff: the output runs all the time, every note \
-                         instant, and the computer stays awake while Kibble-481 is open.",
-                        crate::audio::IDLE_SECS
-                    ))
-                    .font(t.book(12.0))
-                    .color(t.text_dim),
-                );
             });
         self.open = open;
     }

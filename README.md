@@ -72,7 +72,10 @@ piece that hasn't been edited is written again whole to follow the arrangement. 
 edited (and after any of these section changes, which keep the rest of the piece as it
 is; ⌘Z undoes them), each section's notes move with it, and a section that is new, made
 another part or another length is written again on its own, to its length, the rest as
-they were. In a piece that wasn't composed, a longer section plays its notes again to
+they were. Under the style, the Score tab says which it is: **Composed** or **Edited by
+hand**. Changing the style's settings writes an edited piece again whole (⌘Z brings yours
+back). A piece written by hand or imported says so; 🎲 composes a new one at its tempo and
+length. In a piece that wasn't composed, a longer section plays its notes again to
 fill it. A note struck in a section and held on past it (a drone from the intro) is never
 lost with it: take the intro out, or trim it to two bars, and the drone runs on through
 the rest as before. Set the key and
@@ -445,8 +448,8 @@ scraping, and throbbing engines, a life-support pump, ticking and tape hiss that
 as long as you hold them; a far-off radio's static, a record's crackle, birdsong, a
 playground across the field, crickets in the grass and a breeze through the trees,
 looping too; and a
-drum kit of dull and heartbeat kicks, a gated snare far off, taiko, tabla and a ticking
-clock.
+drum kit on the General MIDI drum keys: dull and heartbeat kicks, a gated snare far off,
+taiko toms, tabla, shaker and a ticking clock.
 
 **SoundFonts** for everything sampled. Seven are bundled, all licensed for commercial music
 and redistribution (see [`soundfonts/README.md`](soundfonts/README.md)): GeneralUser GS (piano,
@@ -531,7 +534,8 @@ Load any other `.sf2` from the Sound tab.
 - **Zoom**: the **− +** buttons beside the tracks' **+ Add** zoom the roll in and out
   about the middle, and **[ ]** shows the whole piece; ⌘-scroll or pinch zoom about the pointer, ⌥-scroll
   zooms the keys.
-- **Tracks**: click anywhere on a track to select it; double-click its name (or Rename in
+- **Tracks**: click anywhere on a track to select it (the selected track is the one a
+  keyboard plays and Record records onto); double-click its name (or Rename in
   its right-click menu) to rename it. Drag a track by its ≡ grip to move it up or down
   the list; its **×** deletes it (⌘Z brings it back; the last track stays). **+ Add** adds a track of any role, with its sound
   and the notes the piece's style writes for that role (a second track of a role plays a
@@ -587,7 +591,9 @@ sort together and never overwrite each other (stems and the Resolve package's fi
 - **Gallery for DaVinci Resolve**: choose a photo folder in the Gallery tab and export. You
   get the soundtrack, an `.fcpxml` timeline with every photo at its change, the changes as
   `.edl` markers, and a cue list. In Resolve: **File › Import › Timeline**, pick the
-  `.fcpxml`, let it import the media. Each image is on screen **with the chords** (the
+  `.fcpxml`, let it import the media; each photo sits at its change, with the transition
+  you chose, over the soundtrack. For the changes as markers, **Timelines › Import ›
+  Timeline Markers from EDL** and pick the `.edl`. Each image is on screen **with the chords** (the
   default for a new gallery: a whole phrase of the score, its chord length times one, two,
   four, eight or sixteen, or a half or quarter of a long chord, starting on a chord
   change, the intro rounded up to whole chords to match, so the pictures never cut three
@@ -624,9 +630,10 @@ sort together and never overwrite each other (stems and the Resolve package's fi
   each change falls.
 - **Reorder images** (Plan and export): the folder's photos as thumbnails in a pane;
   drag them into the order you want (or right-click one to send it to the front or the
-  end, or click one and use the arrow keys), then **Save and close**. Both exports use
-  that order (**Your order** under Photos); photos added later go at the end.
-- **Gallery as HD or 4K video** (Export menu, or Plan and export): the same photos over the
+  end, or click one and move it with ← →; the first opens the gallery), then **Save and
+  close**. Both exports use that order (**Your order** under Photos); photos added later go at the end.
+- **Gallery as HD or 4K video** (Export menu, or **Export video** at the foot of Plan and
+  export, three buttons badged **SD** for the quick preview, **1080** and **4K**): the same photos over the
   soundtrack as a finished 1920×1080 (HD) or 3840×2160 (4K UHD) H.264 video (`.mp4` or `.mov`, AAC audio, Rec. 709)
   at the gallery's frame rate (24, 25, 30, 50 or 60). A **quick preview** renders the same
   video at 854×480, encoded fast, to check the timing and fades before the full render;

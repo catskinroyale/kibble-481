@@ -1378,3 +1378,18 @@ vinyl dust, a medium hall; loose, behind the beat, phrases rising and resolving 
   From the command line: `video … --preview`.
 - Measured, 12 photos of 4000×3000 over a 130 s piece with crossfades: 18.7 s for HD,
   8.4 s for the preview, of which about 4 s is the soundtrack (the same for both).
+- (2026-12-04) The three sizes sit together under **Export video** at the foot of Plan and
+  export, apart from the Resolve export: each a tile with a badge as on video gear, **SD**
+  (PREVIEW), **1080** (FULL HD) and **4K** (ULTRA HD), smallest first, with what it is for
+  and its pixels under it.
+
+## D55 — Help text lives in the Guide (2026-12-06)
+
+- Explanations of how things work belong in the README, which the Guide shows (D43), not
+  as paragraphs in the panels. The panels show state and short labels; hover help stays
+  as it is.
+- Moved: the score's Composed / Edited by hand explanation (now a one-word status,
+  hover pointing to the Guide), the Resolve import steps, the tracks list's
+  how-to, the drum kit note, the Reorder pane's instructions and Sleep priority's
+  paragraph in Preferences. Kept: messages that report numbers or state for this piece
+  (the calculator, the plan, the gallery's chord and intro notes, mashup picking).

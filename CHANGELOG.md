@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.15.4 — 2026-12-06
+
+- **Export video** (Gallery tab, foot of Plan and export): the three sizes together as
+  tiles badged **SD** (quick preview), **1080** (full HD) and **4K** (ultra HD), each with
+  what it is for and its pixels, apart from **Export for DaVinci Resolve**.
+- **Help in the Guide, not the panels**: the paragraphs explaining how a composed or edited
+  piece follows changes, importing into Resolve, the tracks list, the drum kit, reordering
+  photos and Sleep priority have moved to the Guide (⇧⌘?). The panels keep short labels
+  (**Composed**, **Edited by hand**) and their hover help.
+
 ## 0.15.3 — 2026-12-04
 
 - **Quick preview video**: see what the video will look like in a fraction of the time.

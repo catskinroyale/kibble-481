@@ -520,11 +520,6 @@ impl App {
             Source::Kit(kit) => {
                 let k = *kit;
                 if k == KitKind::Drums {
-                    widgets::note(
-                        ui,
-                        "Drums on the General MIDI drum keys: dull and heartbeat kicks, a gated snare far off, taiko toms, tabla, shaker and a ticking clock.",
-                        "",
-                    );
                     widgets::inset(ui, |ui| {
                         egui::ScrollArea::vertical().max_height(ui.available_height() - 20.0).auto_shrink([false, true]).show(ui, |ui| {
                             // the recorded rains first

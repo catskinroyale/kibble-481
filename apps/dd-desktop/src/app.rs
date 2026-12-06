@@ -356,6 +356,12 @@ impl App {
         }
         app.roll.fit_to(&app.doc.project);
         app.shape = Shape::of(&app.doc.project);
+        // (a photo folder for the gallery, without the reorder pane)
+        if app.snapshot.as_ref().is_some_and(|s| s.wants("photos"))
+            && let Some(dir) = std::env::var_os("KIBBLE_SCREENSHOT_PHOTOS")
+        {
+            app.doc.gallery.folder = Some(dir.into());
+        }
         if app.snapshot.as_ref().is_some_and(|s| s.wants("reorder")) {
             if let Some(dir) = std::env::var_os("KIBBLE_SCREENSHOT_PHOTOS") {
                 app.doc.gallery.folder = Some(dir.into());

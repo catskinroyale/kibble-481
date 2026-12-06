@@ -61,6 +61,41 @@ pub(crate) fn fx_strip(ui: &mut egui::Ui, t: &Tokens, title: &str, help: &str, c
     rack_strip(ui, t, title, help, None, content);
 }
 
+/// An export video button: a badge naming the size as video gear does (SD, 1080, 4K),
+/// what it is in small capitals under it, then what it's for and its pixels.
+/// Hover help for the score's status: the explanation is in the Guide.
+const GUIDE_COMPOSER: &str = "How a composed or edited piece follows your changes: The composer, in the Guide (⇧⌘?)";
+
+fn video_tile(ui: &mut egui::Ui, t: &Tokens, size: dd_gallery::slideshow::VideoSize, enabled: bool) -> egui::Response {
+    use dd_gallery::slideshow::VideoSize;
+    let (badge, kind, note) = match size {
+        VideoSize::Preview => ("SD", "PREVIEW", "Quick preview"),
+        VideoSize::Hd => ("1080", "FULL HD", "Full quality"),
+        VideoSize::Uhd => ("4K", "ULTRA HD", "Sharpest, slowest"),
+    };
+    let (w, h) = size.dims();
+    let (rect, resp) = ui.allocate_exact_size(vec2(104.0, 94.0), if enabled { Sense::click() } else { Sense::hover() });
+    let hot = enabled && resp.hovered();
+    let fill = if enabled && resp.is_pointer_button_down_on() {
+        t.pressed
+    } else if hot {
+        t.hover
+    } else {
+        t.button
+    };
+    let p = ui.painter();
+    p.rect(rect, 6.0, fill, Stroke::new(1.0, if hot { t.accent } else { t.button_border }), StrokeKind::Inside);
+    let ink = if enabled { t.accent } else { t.text_disabled };
+    let plate = Rect::from_center_size(pos2(rect.center().x, rect.top() + 30.0), vec2(70.0, 42.0));
+    p.rect_stroke(plate, 5.0, Stroke::new(1.6, ink), StrokeKind::Inside);
+    p.text(pos2(plate.center().x, plate.top() + 16.0), Align2::CENTER_CENTER, badge, t.semibold(19.0), ink);
+    p.text(pos2(plate.center().x, plate.bottom() - 8.0), Align2::CENTER_CENTER, kind, t.semibold(8.5), ink);
+    let text = if enabled { t.text } else { t.text_disabled };
+    p.text(pos2(rect.center().x, rect.bottom() - 25.0), Align2::CENTER_CENTER, note, t.font(10.5), text);
+    p.text(pos2(rect.center().x, rect.bottom() - 11.0), Align2::CENTER_CENTER, format!("{w}×{h}"), t.font(9.5), t.text_dim);
+    resp
+}
+
 /// A strip as on the mixer: its name (with a lamp to switch it on and off, when it
 /// has one), then its contents.
 pub(crate) fn rack_strip(
@@ -468,12 +503,6 @@ impl App {
                 });
                 ui.add_space(3.0);
             }
-            ui.add_space(6.0);
-            ui.label(
-                egui::RichText::new("The selected track is the one you play and record. Drag a track by its grip to move it, × to delete it; right-click for more.")
-                    .font(t.font(10.5))
-                    .color(t.text_dim),
-            );
         });
         ui.add_space(4.0);
         crate::mixer_ui::rule(ui, &t);
@@ -1292,15 +1321,11 @@ impl App {
         let saved = &mut self.settings.mashups;
         ui.add_space(10.0);
         let Some(r) = &mut self.doc.project.recipe else {
-            widgets::note(ui, "This piece was written by hand or imported. 🎲 composes a new one at this tempo and length.", "");
+            widgets::note(ui, "Written by hand or imported", GUIDE_COMPOSER);
             return;
         };
-        let status = if untouched {
-            "Composed: written again to fit whenever you change the tempo, metre, length or sections."
-        } else {
-            "Edited by hand: tempo and length changes keep your notes, and sections keep theirs as they move; a section added, made another part or another length is written again on its own. Changing the settings below writes the whole piece again (undo brings yours back)."
-        };
-        widgets::note(ui, egui::RichText::new(status).color(if untouched { t.text_dim } else { t.caution }).text(), "");
+        let status = if untouched { "Composed" } else { "Edited by hand" };
+        widgets::note(ui, egui::RichText::new(status).color(if untouched { t.text_dim } else { t.caution }).text(), GUIDE_COMPOSER);
         ui.add_space(4.0);
         widgets::inset(ui, |ui| {
             ui.vertical(|ui| {
@@ -2213,6 +2238,11 @@ impl App {
                 self.open_reorder(ui.ctx());
             }
             widgets::divider(ui);
+            widgets::subtitle(
+                ui,
+                "Export for DaVinci Resolve",
+                "The soundtrack, a timeline of your photos, markers and a cue list in one folder",
+            );
             widgets::inset(ui, |ui| {
                 ui.checkbox(&mut self.settings.stems_with_gallery, "Stems too")
                     .on_hover_text("A WAV of each track as well, for mixing on Resolve's Fairlight page");
@@ -2224,46 +2254,42 @@ impl App {
                     {
                         self.export_resolve();
                     }
-                    for size in dd_gallery::slideshow::VideoSize::ALL {
-                        let (w, h) = size.dims();
-                        if ui
-                            .add_enabled(!photos.is_empty(), egui::Button::new(format!("Export {} video…", size.label())))
-                            .on_hover_text(if size == dd_gallery::slideshow::VideoSize::Preview {
-                                format!(
-                                    "A quick look at the timing: a small {w}×{h} video, rendered and encoded fast. The soundtrack is the full-quality mix, as in the others (needs ffmpeg)"
-                                )
-                            } else {
-                                format!(
-                                    "Your photos over the soundtrack with this transition, as a {w}×{h} H.264 video at the frame rate above (needs ffmpeg)"
-                                )
-                            })
-                            .on_disabled_hover_text("Choose a photo folder first")
-                            .clicked()
-                        {
-                            self.export_video(size);
-                        }
-                    }
                     if ui.button("Copy cue list").clicked() {
                         ui.ctx().copy_text(plan.cue_csv(fade));
                         self.status = "Cue list copied".into();
                     }
                 });
             });
-            let how = match self.doc.gallery.transition {
-                Transition::Crossfade => "with a cross dissolve",
-                Transition::FadeToBlack => "fading to black and up again",
-                Transition::Cut => "with a straight cut",
-                Transition::FadeIn => "each fading up from black",
-                Transition::FadeOut => "each fading out to black",
-                Transition::FadeInOut => "each fading up from black and out to it",
-            };
-            widgets::note(
+            // the video sizes together, smallest first: each a badge that says what it is
+            widgets::divider(ui);
+            widgets::subtitle(
                 ui,
-                egui::RichText::new(format!("In Resolve: File › Import › Timeline, choose the .fcpxml and let it import the media. Each photo sits at its change, {how}, over the soundtrack. The .edl holds the changes as markers (Timelines › Import › Timeline Markers from EDL)."))
-                    .color(t.text_dim)
-                    .text(),
-                "",
+                "Export video",
+                "Your photos over the full-quality soundtrack with the transition and frame rate above, as an H.264 video (needs ffmpeg)",
             );
+            widgets::inset(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    use dd_gallery::slideshow::VideoSize;
+                    for size in [VideoSize::Preview, VideoSize::Hd, VideoSize::Uhd] {
+                        let (w, h) = size.dims();
+                        let help = match size {
+                            VideoSize::Preview => format!(
+                                "Standard definition, {w}×{h}: a quick look at the timing and fades, rendered and encoded fast. The soundtrack is the full-quality mix, as in the others"
+                            ),
+                            VideoSize::Hd => format!("Full HD, {w}×{h}: the finished video"),
+                            VideoSize::Uhd => format!("4K Ultra HD, {w}×{h}: the finished video at four times HD's pixels, the slowest to render"),
+                        };
+                        if video_tile(ui, &t, size, !photos.is_empty())
+                            .on_hover_text(help)
+                            .on_disabled_hover_text("Choose a photo folder first")
+                            .clicked()
+                        {
+                            self.export_video(size);
+                        }
+                    }
+                });
+            });
         });
         if square {
             self.square_phrases();

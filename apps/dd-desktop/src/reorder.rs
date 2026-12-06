@@ -72,13 +72,7 @@ impl Reorder {
             ui.set_width(w);
             ui.horizontal(|ui| {
                 ui.heading("Reorder images");
-                ui.label(
-                    egui::RichText::new(format!(
-                        "{} photos · drag a picture to where it should go; the first opens the gallery",
-                        self.order.len()
-                    ))
-                    .color(t.text_dim),
-                );
+                ui.label(egui::RichText::new(format!("{} photos", self.order.len())).color(t.text_dim));
             });
             ui.add_space(6.0);
             let mut moved: Option<(usize, usize)> = None;
@@ -171,7 +165,6 @@ impl Reorder {
                     if ui.button("Cancel").clicked() {
                         outcome = Some(Outcome::Cancel);
                     }
-                    ui.label(egui::RichText::new("← → move the selected picture").color(t.text_dim));
                 });
             });
         });
