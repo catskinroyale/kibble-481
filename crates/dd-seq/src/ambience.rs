@@ -14,7 +14,7 @@ use dd_dsp::rain::RainKind;
 use dd_dsp::sampler::KitKind;
 
 use crate::palette::Role;
-use crate::project::{NEON, Note, Project, Source, Strip, Track};
+use crate::project::{NEON, Note, PPQ, Project, Source, Strip, Track};
 
 /// One kind of bed.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -137,6 +137,11 @@ pub fn adopt(p: &mut Project) {
 /// Adopt a piece opened from a file: as `adopt`, and a composed piece that hadn't been
 /// edited still counts as unedited (its fingerprint taken again).
 pub fn adopt_opened(p: &mut Project) {
+    adopt_only(p);
+    fit(p);
+}
+
+fn adopt_only(p: &mut Project) {
     if p.tracks.iter().all(|t| t.ambience || !is_city(t) || t.notes.iter().all(|n| bed_of(n.key).is_none())) {
         return;
     }
@@ -148,7 +153,7 @@ pub fn adopt_opened(p: &mut Project) {
 }
 
 /// Add a bed of this kind (rain of `rain`, for Rain), held from the start to the end
-/// (thunder before the sections, the neon from the second), at its usual level. Returns
+/// (thunder before the sections; the ticking on the beat), at its usual level. Returns
 /// its index; if the piece has one already, that one's.
 pub fn add(p: &mut Project, b: &Bed, rain: Option<RainKind>) -> usize {
     if let Some(i) = find(p, b) {
@@ -167,11 +172,74 @@ pub fn add(p: &mut Project, b: &Bed, rain: Option<RainKind>) -> usize {
     let key = if b.name == "Rain" { rain.unwrap_or(RainKind::ALL[0]).key() } else { b.key };
     t.notes.push(Note { start: 0, len: end.max(1), key, vel: 100 });
     p.tracks.push(t);
-    if matches!(b.key, fx::THUNDER | fx::NEON) {
-        // (timed by the sections, as the City track's options always were)
+    if b.key == fx::THUNDER {
+        // (timed by the sections, as the City track's option always was)
         crate::city::set_layer(p, i, b.key, true);
     }
+    fit(p);
     i
+}
+
+/// The end of the music, bar-aligned, leaving the beds out (so a bed never holds a piece
+/// open after it has been made shorter).
+fn music_end(p: &Project) -> u32 {
+    let bar = p.bar_ticks();
+    let notes = p.tracks.iter().filter(|t| !t.ambience).map(|t| t.end()).max().unwrap_or(0);
+    notes.div_ceil(bar).max(p.length_bars).max(1) * bar
+}
+
+/// The ticking's notes: a tick on every beat of the tempo (each quarter note, so it keeps
+/// the bpm shown), counted again from each bar line so it never drifts from the bars in
+/// an odd metre; the beat a little stronger than the one after it, as a clock's tick and
+/// tock.
+fn ticks(end: u32, bar: u32, vel: u8) -> Vec<Note> {
+    let tock = (vel as u32 * 4 / 5).max(1) as u8;
+    let mut out = Vec::new();
+    let mut b = 0;
+    while b < end {
+        let mut at = b;
+        let mut k = 0;
+        while at < (b + bar).min(end) {
+            out.push(Note { start: at, len: (PPQ / 8).min(end - at), key: fx::TICKING, vel: if k % 2 == 0 { vel } else { tock } });
+            at += PPQ;
+            k += 1;
+        }
+        b += bar;
+    }
+    out
+}
+
+/// Every bed runs the whole piece, from the first beat to the last bar, whatever the
+/// style wrote and however the piece has grown or shrunk since: one held note (rain's
+/// main kind; a second kind of rain the style added stays as it was), at the loudest the
+/// style had it, the level and switch being the listener's to set. The ticking is a tick
+/// on every beat at the piece's tempo. Thunder keeps its claps, inside the piece. Returns
+/// whether anything changed.
+pub fn fit(p: &mut Project) -> bool {
+    let (end, bar) = (music_end(p), p.bar_ticks());
+    let mut changed = false;
+    for t in p.tracks.iter_mut().filter(|t| t.ambience) {
+        let Some(first) = t.notes.first().copied() else { continue };
+        let Some(b) = bed_of(first.key) else { continue };
+        let vel = t.notes.iter().map(|n| n.vel).max().unwrap_or(100);
+        let notes = match b.key {
+            fx::THUNDER => t.notes.iter().filter(|n| n.start < end).map(|n| Note { len: n.len.min(end - n.start), ..*n }).collect(),
+            fx::TICKING => ticks(end, bar, vel),
+            _ => {
+                let mut v = vec![Note { start: 0, len: end, key: first.key, vel }];
+                v.extend(
+                    t.notes.iter().filter(|n| n.key != first.key && n.start < end).map(|n| Note { len: n.len.min(end - n.start), ..*n }),
+                );
+                v
+            }
+        };
+        if notes != t.notes {
+            t.notes = notes;
+            t.sort();
+            changed = true;
+        }
+    }
+    changed
 }
 
 /// All the City FX kit's notes in a piece, beds and effects together, as one track (for
@@ -272,6 +340,49 @@ mod tests {
         let fx_track = p.tracks.iter().find(|t| t.notes.iter().any(|n| n.key == fx::RISER && n.start == 960)).expect("the riser stays");
         assert!(!fx_track.ambience && fx_track.notes.iter().all(|n| bed_of(n.key).is_none()));
         assert!(p.tracks.iter().filter(|t| t.ambience).count() >= 2);
+    }
+
+    /// In every style, every bed runs from the start to the end of the music, through a
+    /// piece made longer and shorter; the ticking is on every beat of the tempo.
+    #[test]
+    fn beds_run_the_whole_piece() {
+        let check = |p: &Project, what: &str| {
+            let end = p.end_tick();
+            assert_eq!(end, music_end(p), "{what}: a bed holds the piece open");
+            for t in p.tracks.iter().filter(|t| t.ambience) {
+                let b = bed_of_track(t).unwrap();
+                match b.key {
+                    fx::THUNDER => assert!(t.notes.iter().all(|n| n.end() <= end), "{what}"),
+                    fx::TICKING => {
+                        let starts: Vec<u32> = t.notes.iter().map(|n| n.start).collect();
+                        let bar = p.bar_ticks();
+                        let want: Vec<u32> = (0..end / bar).flat_map(|b| (0..bar.div_ceil(PPQ)).map(move |k| b * bar + k * PPQ)).collect();
+                        assert_eq!(starts, want, "{what}: ticking");
+                    }
+                    _ => assert!(t.notes[0].start == 0 && t.notes[0].end() == end, "{what}: {} ends at {}", t.name, t.notes[0].end()),
+                }
+            }
+        };
+        for style in crate::compose::Style::ALL {
+            let mut p = compose(&Recipe { style, ..Recipe::random(5) }, style.tempo(), style.meter().unwrap_or((4, 4)), 24);
+            let ticking = BEDS.iter().find(|b| b.key == fx::TICKING).unwrap();
+            add(&mut p, ticking, None);
+            check(&p, &format!("{style:?}"));
+            // longer, then shorter (by its length, its notes cut)
+            p.length_bars += 8;
+            fit(&mut p);
+            check(&p, &format!("{style:?} longer"));
+            let cut = (p.length_bars - 12) * p.bar_ticks();
+            p.length_bars -= 12;
+            for t in p.tracks.iter_mut().filter(|t| !t.ambience) {
+                t.notes.retain(|n| n.start < cut);
+                for n in t.notes.iter_mut() {
+                    n.len = n.len.min(cut - n.start);
+                }
+            }
+            fit(&mut p);
+            check(&p, &format!("{style:?} shorter"));
+        }
     }
 
     /// Beds added, kept through a new piece in the same style, and taken away.

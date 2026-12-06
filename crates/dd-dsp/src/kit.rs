@@ -73,7 +73,8 @@ pub mod fx {
     pub const PIPE: u8 = 12;
     /// A valve venting steam.
     pub const STEAM: u8 = 116;
-    /// Faint mechanical ticking, a relay or a clock, for as long as it's held.
+    /// Faint mechanical ticking, a relay or a clock: one tick a note (the ambience plays
+    /// one on every beat).
     pub const TICKING: u8 = 117;
     /// Tape hiss, for as long as it's held.
     pub const TAPE_HISS: u8 = 118;
@@ -193,7 +194,7 @@ pub fn effects(sr: f64) -> Vec<Sound> {
         pitched(fx::HULL, "Hull Groan", 0.8, hull(sr)),
         pitched(fx::PIPE, "Pipe Clang", 0.55, pipe(sr)),
         one(fx::STEAM, "Steam Hiss", 0.3, steam(sr)),
-        looping(fx::TICKING, "Ticking", 0.25, ticking(sr), (0.3, 1.0)),
+        one(fx::TICKING, "Ticking", 0.25, ticking(sr)),
         looping(fx::TAPE_HISS, "Tape Hiss", 0.06, tape_hiss(sr), (1.5, 2.0)),
         one(fx::SCRAPE, "Metal Scrape", 0.4, scrape(sr)),
         looping(fx::ENGINE, "Engine Throb", 0.7, engine(sr), (2.0, 3.0)),
@@ -1041,25 +1042,22 @@ fn steam(sr: f64) -> Vec<f64> {
     out
 }
 
-/// Ticking, a relay or a clock somewhere in the machinery: a tick and a tock each half
-/// second, never quite even, over a loop of four seconds that repeats exactly.
-fn ticking(sr: f64) -> (Vec<f64>, (usize, usize)) {
-    let n = len(sr, 4.0);
-    let mut out = vec![0.0; n];
+/// Ticking, a relay or a clock somewhere in the machinery: one tick, a click of filtered
+/// noise and a brief metallic ring. The ambience plays one on every beat, so it keeps the
+/// piece's tempo (the beat after a little softer, as a tock).
+fn ticking(sr: f64) -> Vec<f64> {
+    let n = len(sr, 0.06);
     let mut noise = Noise::new(54);
-    for k in 0..8 {
-        let at = len(sr, 0.1 + 0.5 * k as f64 + 0.025 * noise.next());
-        let (hz, amp) = if k % 2 == 0 { (3100.0, 1.0) } else { (2300.0, 0.7 + 0.2 * noise.unit()) };
-        let (mut bp, mut osc) = (Svf::default(), Osc::default());
-        for j in 0..len(sr, 0.05).min(n - at) {
+    let (mut bp, mut osc) = (Svf::default(), Osc::default());
+    let hz = 3100.0;
+    let mut out: Vec<f64> = (0..n)
+        .map(|j| {
             let t = j as f64 / sr;
-            out[at + j] +=
-                amp * (bp.run(noise.next(), hz, 5.0, sr).band * (-t / 0.006).exp() + 0.25 * osc.next(hz * 0.71, sr) * (-t / 0.01).exp());
-        }
-    }
-    let guard: Vec<f64> = out[..8].to_vec();
-    out.extend(guard);
-    (out, (0, n))
+            bp.run(noise.next(), hz, 5.0, sr).band * (-t / 0.006).exp() + 0.25 * osc.next(hz * 0.71, sr) * (-t / 0.01).exp()
+        })
+        .collect();
+    fade(&mut out, sr, 0.0005, 0.01);
+    out
 }
 
 /// Tape hiss: soft, bright noise with a little low rumble of the transport.
@@ -1509,7 +1507,7 @@ mod tests {
         assert_eq!(d.root, fx::DRONE + 6);
     }
 
-    /// The ship's pitched sounds play their key's pitch class, and the ticking loops
+    /// The ship's pitched sounds play their key's pitch class, and the held sounds loop
     /// cleanly.
     #[test]
     fn the_ships_sounds_are_tuned_and_loop() {
@@ -1519,18 +1517,9 @@ mod tests {
             assert_eq!((s.keys, s.root), ((base, base + 11), base + 6), "{name}");
             assert_eq!(base % 12, 0, "{name}");
         }
-        for name in [
-            "Ticking",
-            "Tape Hiss",
-            "Engine Throb",
-            "Life Support",
-            "Radio Static",
-            "Vinyl Crackle",
-            "Birdsong",
-            "Playground",
-            "Crickets",
-            "Breeze",
-        ] {
+        for name in
+            ["Tape Hiss", "Engine Throb", "Life Support", "Radio Static", "Vinyl Crackle", "Birdsong", "Playground", "Crickets", "Breeze"]
+        {
             let s = fx.iter().find(|s| s.name == name).unwrap();
             let (a, b) = s.looped.unwrap();
             assert_eq!(s.data[b..b + 8], s.data[a..a + 8], "{name}");

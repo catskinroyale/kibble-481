@@ -58,8 +58,9 @@ only), Salamander SF2 (296 MB).
 
 The real-time engine and the WAV export are the same code, so the export is what you heard.
 Exports run at 48 kHz/24-bit, Resolve's native format, whatever the device rate. Rendering is
-deterministic (tested). An export rings on after the music until its tail has been below -84 dBFS
-for half a second (at most a minute), so long halls aren't cut off.
+deterministic (tested). An export rings on after the music until its tail has been below -50 dBFS
+for two seconds (at most a minute), fading out over those two seconds, so long halls aren't cut off
+(at first the limit was -84 dBFS, which left up to half a minute of near-silence; see D56).
 
 ## D6 — MIDI is the interchange format (2026-11-10)
 
@@ -1393,3 +1394,45 @@ vinyl dust, a medium hall; loose, behind the beat, phrases rising and resolving 
   how-to, the drum kit note, the Reorder pane's instructions and Sleep priority's
   paragraph in Preferences. Kept: messages that report numbers or state for this piece
   (the calculator, the plan, the gallery's chord and intro notes, mashup picking).
+
+## D56 — The tail ends when it can't be heard (2026-12-06)
+
+- A soundtrack, its stems and a video (as long as its soundtrack) used to ring on until the
+  tail fell below -84 dBFS: in the long halls of the drone and space styles that was up to
+  half a minute of near-silence (Deep Field: 32 s after the music, below -40 dBFS after 3 s).
+- Now the tail ends two seconds after its last sample above -50 dBFS, faded over those two
+  seconds with a smooth curve. The music itself is never shortened.
+
+## D57 — A .kibble is a zip archive (2026-12-06)
+
+- A `.kibble` was one JSON document. It is now a zip holding `kibble.json` (the format, 2;
+  the app; the gallery's folder relative to the archive), `project.json`, `gallery.json`,
+  `soundfonts.json` (each font the tracks play: its name, where it was, and where relative
+  to the archive) and `score.mid` (for other software; opening reads `project.json`, which
+  holds what MIDI can't). It is written beside the target and moved into place, so a failed
+  save never leaves half a file. A zip because every system opens one, the app reads it as
+  one file, and anyone can look inside.
+- Opening loads the SoundFonts the tracks play that aren't loaded, from where they were or
+  relative to the archive. A track whose font still can't be found plays the sound the
+  piece's style gives that part (the role's usual sound if there's no style or it is also
+  missing; a synth last), keeping its volume, and a message with **OK** lists the fonts and
+  tracks. The document counts as changed then, so saving keeps the new sounds.
+- Relative paths are written with `/`, which macOS and Windows both read, so a folder of
+  photos and fonts beside the `.kibble` travels between them. Absolute paths from one
+  system don't resolve on the other.
+- JSON documents (before 0.15.5) and `.ddream` files open as before. A newer format than the
+  app knows is refused with a message to update.
+
+## D58 — Every bed of ambience runs the whole piece (2026-12-06)
+
+- Beds were the notes the style wrote (Derelict's ticking only in the Intro, Neon and part
+  of the Fade; its engines and pump winding down; the neon from the second section) or,
+  when added, held to the end as the piece was then, so they stopped early once it grew.
+- Now `ambience::fit` makes every bed one note from the first beat to the music's last bar
+  (worked out without the beds, so one never holds a shortened piece open), at the loudest
+  the style had it; the level and switch are the person's. It runs after composing, on
+  opening, when a bed is added, and in the app whenever the piece changes. Thunder keeps
+  its claps (inside the piece); a second kind of rain the style added stays as written.
+- The ticking is a one-shot tick played on every quarter note (the bpm shown), counted
+  again from each bar line so odd metres don't drift, the beat after softer (a tock), in
+  place of a four-second loop ticking at 120 a minute whatever the tempo.

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.15.5 — 2026-12-06
+
+- **A `.kibble` is now a zip archive** holding everything to open the piece as it was:
+  `project.json` (tracks, notes, instruments, every volume and the mix, sections, style),
+  `gallery.json` (photo folder, order, timing), `soundfonts.json` (where each SoundFont
+  was), `score.mid` and `kibble.json`. Opening loads custom SoundFonts again, from where
+  they were or beside the `.kibble`, and finds a photo folder that moved with it. If a
+  SoundFont can't be found, a message says so (**OK**) and its tracks play the style's
+  sound for their part, at the same volume. Works the same on macOS and Windows. Older
+  files and `.ddream` files still open.
+- **Every bed of ambience runs the whole piece**, from the first beat to the last bar,
+  however the piece grows or shrinks; its level is yours to set. Thunder still claps
+  before the sections.
+- **Ticking keeps the tempo**: a tick on every beat of the piece, the next a little
+  softer, instead of a loop at a fixed speed.
+- **Shorter endings**: a soundtrack, its stems and a video end two seconds after the last
+  audible reverb (below -50 dBFS), faded smoothly, instead of up to half a minute of
+  near-silence (a ten-minute Deep Field: 22 s shorter).
+
 ## 0.15.4 — 2026-12-06
 
 - **Export video** (Gallery tab, foot of Plan and export): the three sizes together as

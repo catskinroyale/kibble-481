@@ -232,6 +232,9 @@ pub struct App {
     /// The calculator's proposed section lengths, while the user tries them.
     pub(crate) fit: Option<crate::panels::FitPlan>,
     pub(crate) status: String,
+    /// What opening a file couldn't bring back (a SoundFont not found, and the tracks
+    /// that play another sound for it), shown until OK is clicked.
+    pub(crate) notice: Vec<String>,
     /// The size of the video being exported (a quick preview isn't kept as the
     /// gallery's choice).
     pub(crate) video_size: dd_gallery::slideshow::VideoSize,
@@ -320,6 +323,7 @@ impl App {
             asking: None,
             fit: None,
             status: String::new(),
+            notice: Vec::new(),
             video_size: Default::default(),
             about: Default::default(),
             prefs: Default::default(),
@@ -531,6 +535,11 @@ impl App {
     /// Bring the engine up to date with the project: instruments, the mix, the
     /// timeline (not during a drag or a take), and the loop.
     fn sync_engine(&mut self, dragging: bool) {
+        // the beds run the whole piece, however it has changed (not mid-drag; before the
+        // undo step is taken, so an edit and this are one step)
+        if !dragging {
+            dd_seq::ambience::fit(&mut self.doc.project);
+        }
         if self.audio.is_none() {
             return;
         }
@@ -1071,11 +1080,30 @@ impl App {
     pub(crate) fn open_path(&mut self, path: PathBuf) {
         let is_midi =
             path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("mid") || e.eq_ignore_ascii_case("midi"));
-        let result = if is_midi { dd_seq::midi_file::load(&path, &self.fonts).map(Document::new) } else { Document::load(&path) };
-        match result {
-            Ok(doc) => {
+        if is_midi {
+            match dd_seq::midi_file::load(&path, &self.fonts) {
+                Ok(p) => {
+                    self.status = format!("Opened {}", path.display());
+                    self.set_doc(Document::new(p), None);
+                }
+                Err(e) => self.status = format!("Couldn't open: {e}"),
+            }
+            return;
+        }
+        match Document::open(&path) {
+            Ok(o) => {
+                // its SoundFonts load from where they were; a track whose font can't be
+                // found plays its style's sound instead, and the person is told
+                let as_saved = o.doc.clone();
+                let mut doc = o.doc;
+                let notice = dd_gallery::doc::restore_fonts(&mut doc, &o.fonts, path.parent(), &mut self.fonts);
                 self.status = format!("Opened {}", path.display());
-                self.set_doc(doc, if is_midi { None } else { Some(path) });
+                self.set_doc(doc, Some(path));
+                if !notice.is_empty() {
+                    // (not what was saved: saving keeps the sounds it plays now)
+                    self.saved = as_saved;
+                    self.notice = notice;
+                }
             }
             Err(e) => self.status = format!("Couldn't open: {e}"),
         }
@@ -1113,7 +1141,7 @@ impl App {
     }
 
     pub(crate) fn save_to(&mut self, path: PathBuf) {
-        match self.doc.save(&path) {
+        match self.doc.save(&path, &self.fonts) {
             Ok(()) => {
                 self.saved = self.doc.clone();
                 self.status = format!("Saved {}", path.display());
@@ -1128,6 +1156,29 @@ impl App {
     /// The name a save or export suggests: the title, the seed and the time in UTC.
     fn version_name(&self) -> String {
         dd_gallery::export::version_name(&self.doc.project, std::time::SystemTime::now())
+    }
+
+    /// What opening a file couldn't bring back, with an OK.
+    fn show_notice(&mut self, ctx: &egui::Context) {
+        if self.notice.is_empty() {
+            return;
+        }
+        let mut ok = false;
+        egui::Modal::new(egui::Id::unique("open-notice")).show(ctx, |ui| {
+            ui.set_max_width(460.0);
+            ui.heading("Some sounds aren't available");
+            ui.add_space(6.0);
+            for line in &self.notice {
+                ui.label(line);
+            }
+            ui.add_space(6.0);
+            ui.label("Load the SoundFont again (Sound tab, Load .sf2…) to choose it once more.");
+            ui.add_space(8.0);
+            ok = ui.button("OK").clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape));
+        });
+        if ok {
+            self.notice.clear();
+        }
     }
 
     pub(crate) fn dirty(&self) -> bool {
@@ -1669,6 +1720,7 @@ impl eframe::App for App {
         self.keyboard(&ctx);
         self.poll_job();
         self.poll_dialog(&ctx);
+        self.show_notice(&ctx);
         self.update_meters(&ctx);
         self.keep_sel_on_music();
         if self.recording() && !self.playing() && self.position() > 0.0 {

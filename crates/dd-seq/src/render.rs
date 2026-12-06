@@ -35,13 +35,17 @@ pub fn engine_for(p: &Project, fonts: &FontBank, sample_rate: u32, solo: Option<
 
 /// The longest a reverb or echo tail is let ring after the music, in seconds.
 pub const MAX_TAIL_SECS: f64 = 60.0;
-/// Quieter than this (-84 dBFS) counts as silence when the tail has rung out.
-const QUIET: f32 = 6.3e-5;
+/// Quieter than this (-50 dBFS) the tail has rung out: what is left is a long hall's last
+/// whisper, faded away over `FADE_SECS` rather than kept for half a minute.
+const QUIET: f32 = 3.2e-3;
+/// The fade to silence after the tail has rung out, in seconds.
+const FADE_SECS: f64 = 2.0;
 
 /// Render to a 24-bit stereo WAV. `progress` counts to 1000; setting `cancel` stops
 /// early and removes the file. The file holds the music and then rings on until its
-/// reverb, echo and releases have died away (to -84 dBFS, at most a minute), so nothing
-/// is cut off. Returns its length in seconds.
+/// reverb, echo and releases have died away (below -50 dBFS, at most a minute), then
+/// fades out over two seconds, so nothing audible is cut off and no long near-silence is
+/// left at the end (a video is as long as its soundtrack). Returns its length in seconds.
 pub fn render_wav(
     p: &Project,
     fonts: &FontBank,
@@ -81,10 +85,11 @@ pub fn render_wav(
         done += n;
         progress.store((done as f64 / music.max(1) as f64 * 900.0) as u32, Ordering::Relaxed);
     }
-    // the tail, held until it has been quiet for half a second
+    // the tail, held until it has been quiet for the length of the fade
     let (mut tl, mut tr) = (Vec::new(), Vec::new());
     let max = (MAX_TAIL_SECS * sr as f64) as usize;
-    let (window, mut quiet_for, mut last_loud) = (sr as usize / 2, 0usize, 0usize);
+    let fade = (FADE_SECS * sr as f64) as usize;
+    let (window, mut quiet_for, mut last_loud) = (fade, 0usize, 0usize);
     while tl.len() < max {
         if cancel.load(Ordering::Relaxed) {
             return cancelled(w);
@@ -106,14 +111,15 @@ pub fn render_wav(
             break;
         }
     }
-    // keep a breath after the last audible sample, then fade the last 50 ms (inaudible
-    // by then; it only matters when the minute ran out)
-    let keep = (last_loud + sr as usize / 10).min(tl.len());
+    // after the last sample above -50 dBFS, the fade's length, faded to nothing (a
+    // smooth curve, so the hall's last whisper sinks away rather than stops)
+    let keep = (last_loud + fade).min(tl.len());
     tl.truncate(keep);
     tr.truncate(keep);
-    let fade = (sr as usize / 20).min(keep);
+    let fade = fade.min(keep);
     for i in 0..fade {
-        let g = i as f32 / fade as f32;
+        let x = i as f32 / fade as f32;
+        let g = x * x * (3.0 - 2.0 * x);
         tl[keep - 1 - i] *= g;
         tr[keep - 1 - i] *= g;
     }

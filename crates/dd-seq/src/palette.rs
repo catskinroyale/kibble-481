@@ -345,10 +345,75 @@ pub fn apply(t: &mut Track, role: Role, alt: &Alt) {
     t.role = Some(role);
 }
 
+/// Whether a sound can play with these fonts loaded.
+fn can_play(s: &Source, fonts: &crate::fonts::FontBank) -> bool {
+    match s {
+        Source::SoundFont { font, .. } => fonts.get(font).is_some(),
+        _ => true,
+    }
+}
+
+/// Every track whose SoundFont isn't loaded (a font that was on another computer, or has
+/// moved) given a sound that plays: the one the piece's style gives that part when it
+/// writes it, else the role's usual sound, else a synth. The track keeps its volume, moved
+/// by the difference between the two sounds' trims where both are the role's, so it sits
+/// in the mix as it did. Returns (track, the sound it had, the sound it plays now).
+pub fn fall_back(p: &mut crate::project::Project, fonts: &crate::fonts::FontBank) -> Vec<(String, String, String)> {
+    let missing: Vec<usize> = (0..p.tracks.len()).filter(|&i| !can_play(&p.tracks[i].source, fonts)).collect();
+    if missing.is_empty() {
+        return Vec::new();
+    }
+    // the style's own choices, as it would write the piece now
+    let styled = p.recipe.map(|r| crate::compose::compose(&r, p.bpm, p.meter, p.length_bars));
+    let mut out = Vec::new();
+    for i in missing {
+        let t = &p.tracks[i];
+        let role = Role::of(t);
+        let from_style = styled.as_ref().and_then(|s| {
+            let same_role = |x: &&Track| role.is_some() && Role::of(x) == role && !x.ambience;
+            s.tracks.iter().find(|x| x.name == t.name && same_role(x)).or_else(|| s.tracks.iter().find(same_role))
+        });
+        let alt = |src: &Source| role.and_then(|r| alternatives(r).into_iter().find(|a| same_sound(&a.source, src)));
+        let source = from_style
+            .map(|x| x.source.clone())
+            .filter(|s| can_play(s, fonts))
+            .or_else(|| role.and_then(|r| alternatives(r).into_iter().map(|a| a.source).find(|s| can_play(s, fonts))))
+            .unwrap_or_else(|| Source::Synth(by_name("Neon Brass")));
+        let (had, now) = (t.source.label(), source.label());
+        let t = &mut p.tracks[i];
+        match (role, alt(&source)) {
+            (Some(r), Some(a)) if position(r, &t.source).is_some() => apply(t, r, &a),
+            _ => t.source = source,
+        }
+        out.push((t.name.clone(), had, now));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::fonts::{FontBank, make_instrument};
+
+    /// A track on a SoundFont that isn't there plays the style's sound for its part
+    /// instead, keeping its place; the rest are untouched.
+    #[test]
+    fn a_missing_font_falls_back_to_the_styles_sound() {
+        let f = fonts();
+        let r = crate::compose::Recipe::random(7);
+        let mut p = crate::compose::compose(&r, 66.0, (4, 4), 16);
+        let before = p.clone();
+        let i = p.tracks.iter().position(|t| !t.ambience && Role::of(t).is_some()).unwrap();
+        p.tracks[i].source = Source::SoundFont { font: "Gone.sf2".into(), bank: 0, program: 3, name: "Lost Piano".into() };
+        let said = fall_back(&mut p, &f);
+        assert_eq!(said.len(), 1);
+        assert_eq!(said[0].1, "Lost Piano");
+        assert!(same_sound(&p.tracks[i].source, &before.tracks[i].source), "{:?}", p.tracks[i].source);
+        for (a, b) in p.tracks.iter().zip(&before.tracks).enumerate().filter(|(k, _)| *k != i).map(|(_, x)| x) {
+            assert_eq!(a, b);
+        }
+        assert!(fall_back(&mut p, &f).is_empty());
+    }
 
     fn fonts() -> FontBank {
         let mut f = FontBank::default();

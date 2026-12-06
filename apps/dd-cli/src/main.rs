@@ -49,10 +49,18 @@ fn fonts() -> FontBank {
     f
 }
 
-fn open(path: &Path, fonts: &FontBank) -> Result<Document, String> {
+/// Open a project or MIDI file. A project's SoundFonts load from where it was saved
+/// with them; a track whose font can't be found plays its style's sound (said on stderr).
+fn open(path: &Path, fonts: &mut FontBank) -> Result<Document, String> {
     match path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()) {
         Some(e) if e == "mid" || e == "midi" => Ok(Document::new(dd_seq::midi_file::load(path, fonts)?)),
-        _ => Document::load(path),
+        _ => {
+            let mut o = Document::open(path)?;
+            for line in dd_gallery::doc::restore_fonts(&mut o.doc, &o.fonts, path.parent(), fonts) {
+                eprintln!("warning: {line}");
+            }
+            Ok(o.doc)
+        }
     }
 }
 
@@ -137,7 +145,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
     let (progress, cancel) = (AtomicU32::new(0), AtomicBool::new(false));
     match cmd {
         "demo" => {
-            Document::new(dd_seq::demo::rain_on_neon()).save(&arg(1)?)?;
+            Document::new(dd_seq::demo::rain_on_neon()).save(&arg(1)?, &FontBank::default())?;
         }
         "compose" => {
             let entropy = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
@@ -183,11 +191,11 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 p.bpm,
                 p.tracks.len()
             );
-            Document::new(p).save(&arg(1)?)?;
+            Document::new(p).save(&arg(1)?, &FontBank::default())?;
         }
         "render" => {
-            let f = fonts();
-            let doc = open(&arg(1)?, &f)?;
+            let mut f = fonts();
+            let doc = open(&arg(1)?, &mut f)?;
             let stem = match flag(&args, "--stem") {
                 Some(s) => Some(
                     doc.project
@@ -204,19 +212,19 @@ fn run(args: Vec<String>) -> Result<(), String> {
             println!("{}", out.display());
         }
         "midi" => {
-            let f = fonts();
-            let doc = open(&arg(1)?, &f)?;
+            let mut f = fonts();
+            let doc = open(&arg(1)?, &mut f)?;
             dd_seq::midi_file::save(&doc.project, &arg(2)?).map_err(|e| e.to_string())?;
         }
         "import" => {
             let f = fonts();
             let p = dd_seq::midi_file::load(&arg(1)?, &f)?;
             println!("{} tracks, {} bars at {} bpm", p.tracks.len(), p.bars(), p.bpm);
-            Document::new(p).save(&arg(2)?)?;
+            Document::new(p).save(&arg(2)?, &f)?;
         }
         "resolve" => {
-            let f = fonts();
-            let mut doc = open(&arg(1)?, &f)?;
+            let mut f = fonts();
+            let mut doc = open(&arg(1)?, &mut f)?;
             gallery_flags(&args, &mut doc)?;
             let plan = doc.plan();
             println!(
@@ -239,8 +247,8 @@ fn run(args: Vec<String>) -> Result<(), String> {
             }
         }
         "video" => {
-            let f = fonts();
-            let mut doc = open(&arg(1)?, &f)?;
+            let mut f = fonts();
+            let mut doc = open(&arg(1)?, &mut f)?;
             gallery_flags(&args, &mut doc)?;
             let out = arg(2)?;
             let made = dd_gallery::video::export_video(&doc, &f, &out, &progress, &cancel)?;

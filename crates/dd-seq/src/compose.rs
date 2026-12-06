@@ -2455,6 +2455,7 @@ pub(crate) fn finish(mut p: Project, r: &Recipe) -> Project {
     p.tracks.retain(|tr| !tr.notes.is_empty());
     // and its field sounds are beds of ambience
     crate::ambience::adopt(&mut p);
+    crate::ambience::fit(&mut p);
     p.recipe = Some(*r);
     p.composed = fingerprint(&p);
     p

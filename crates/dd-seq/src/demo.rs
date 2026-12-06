@@ -155,6 +155,7 @@ pub fn rain_on_neon() -> Project {
     }
     // (its rain, hum, thunder and neon are beds of ambience, D36)
     crate::ambience::adopt(&mut p);
+    crate::ambience::fit(&mut p);
     p
 }
 

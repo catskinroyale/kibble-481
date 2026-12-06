@@ -135,8 +135,7 @@ with the built-in synth, kits and bundled SoundFonts (nothing extra to download)
   and once in each tightening a swell rises hard and cuts off into silence. A harp or
   pizzicato glissando (its notes, range, shape and pace new with each seed) sweeps up into one brief orchestral
   eruption (horns, strings, pad, timpani and a deep boom), then everything collapses back
-  into the drone, the engines winding down, the pump and the pulse failing, the ticking
-  stopping, a muted trumpet (or a tenor or baritone sax)
+  into the drone, the pulse failing, a muted trumpet (or a tenor or baritone sax)
   drifting past like a ghost, and a last celesta note. Harmony barely moves: bare triads,
   clusters, a tritone in place of the fifth. Chords last about fourteen seconds; most
   entries fall a little off the beat. The reverb is cavernous and the whole mix wanders
@@ -434,7 +433,10 @@ long one scrolls slowly to its end while the pointer rests on it), a fader lying
 its level lit along the top and discreet marks at -40, -18, 0 and +6 dB, in the meters'
 green, amber and red (the far left is silent), and a × to take it away. Click a rain's
 name to choose which of the nine. **+ Add** puts any of them under the
-music, held from start to end (thunder before the sections, the neon from the second). Each
+music. Every bed runs the whole piece, from the first beat to the last bar, and follows it
+as it is made longer or shorter, so none stops early; how loud each is, and whether it
+plays, is yours to set (thunder claps before the sections; the **ticking** ticks on every
+beat at the piece's tempo, the beat after a little softer, as a clock's tick and tock). Each
 style brings its own (Canopy birdsong and a breeze, Tarn crickets, a breeze, tape hiss and
 crackle, Nocturne its rain, Noir none); the score's own effects (risers, booms, distant
 metal) stay a track, **Effects**. They play, render and export as before; pieces saved
@@ -444,7 +446,7 @@ before open with their City tracks split into beds the same way, sounding just a
 hum and a buzzing neon sign that loop for as long as you hold the key, thunder, distant
 metal, sub booms, braams, risers, reversed cymbals, glass grains, drones and timpani; a
 derelict ship's hull groaning and pipes clanging (both tuned), steam hissing, metal
-scraping, and throbbing engines, a life-support pump, ticking and tape hiss that loop for
+scraping, a tick, and throbbing engines, a life-support pump and tape hiss that loop for
 as long as you hold them; a far-off radio's static, a record's crackle, birdsong, a
 playground across the field, crickets in the grass and a breeze through the trees,
 looping too; and a
@@ -580,13 +582,26 @@ Saves and exports suggest a name made of the piece's title, its seed and the tim
 such as `Last Monorail - seed 475994 - 2026-11-11T143233Z.wav`, so versions of one piece
 sort together and never overwrite each other (stems and the Resolve package's files too).
 
+- **Project** (**Save**, ⌘S): a `.kibble` file, which is a zip archive (Kibble-481 opens
+  it as one file; any unzip tool shows what's inside): `project.json` (the tracks, notes,
+  instruments, every volume and the mix, the sections and the style), `gallery.json` (the
+  photo folder, your order and the timing), `soundfonts.json` (where each SoundFont the
+  tracks play was), `score.mid` (the score for other software) and `kibble.json`. Opening
+  it loads those SoundFonts again from where they were, or from the same place relative to
+  the `.kibble` if they moved with it (the photo folder too). If a SoundFont can't be found,
+  a message says so (**OK**), and each track that played it plays the sound its style gives
+  that part instead, at the same volume. It works the same on macOS and Windows; a file
+  moved from one to the other finds its photos and SoundFonts when they sit in the
+  `.kibble`'s folder (or below it). Files saved before 0.15.5 (one JSON document) and
+  `.ddream` files still open.
 - **MIDI file**: type 1, a track per track, with tempo, metre, section markers, programs,
   controllers and the mix. Synth tracks carry the nearest General MIDI program; the kit and
   city FX land on the Ambient Electronic SoundFont's Trailer Kit (48) and Trailer FX (119),
   which share their keys, so a DAW with that font plays them right. The project is embedded
   too, so Kibble-481 reopens its own MIDI files exactly.
 - **Soundtrack (WAV)**: 24-bit, 48 kHz (Resolve's native rate), the mix exactly as heard,
-  with its reverb and echo let ring out (up to a minute).
+  with its reverb and echo let ring out until they fall below -50 dBFS, then faded away
+  over two seconds (up to a minute in all). A video is as long as its soundtrack.
 - **Stems**: a WAV per track, each with its reverb and echo, for Resolve's Fairlight page.
 - **Gallery for DaVinci Resolve**: choose a photo folder in the Gallery tab and export. You
   get the soundtrack, an `.fcpxml` timeline with every photo at its change, the changes as
