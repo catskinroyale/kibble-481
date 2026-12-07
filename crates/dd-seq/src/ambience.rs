@@ -32,7 +32,7 @@ const fn bed(key: u8, name: &'static str, help: &'static str, gain_db: f32) -> B
 }
 
 /// Every bed, in the order the app lists them.
-pub const BEDS: [Bed; 14] = [
+pub const BEDS: [Bed; 15] = [
     bed(fx::RAIN, "Rain", "Rain falling, from one of nine recordings", -6.0),
     bed(fx::THUNDER, "Thunder", "Thunder rolling near the start and before each later section", -6.0),
     bed(fx::HUM, "Machinery hum", "A low hum of machinery", -8.0),
@@ -46,7 +46,8 @@ pub const BEDS: [Bed; 14] = [
     bed(fx::BREEZE, "Breeze", "A breeze through the trees", -5.0),
     bed(fx::ENGINE, "Engine throb", "A ship's engines throbbing", -8.0),
     bed(fx::PUMP, "Life support", "A life-support pump breathing", -8.0),
-    bed(fx::TICKING, "Ticking", "Something ticking in the dark", -10.0),
+    bed(fx::TICKING, "Tick tock", "A clock ticking in the dark on the beat: tick, tock", -10.0),
+    bed(fx::TICKING, "Tick tick", "A clock ticking in the dark on the beat, every tick the same", -10.0),
 ];
 
 /// The bed a key of the City FX kit belongs to, if it's a bed's (every rain is Rain's).
@@ -57,9 +58,19 @@ pub fn bed_of(key: u8) -> Option<&'static Bed> {
     BEDS.iter().find(|b| b.key == key)
 }
 
-/// The bed a track is: its first note's (a bed holds one sound).
+/// The velocities the ticking plays its tick and tock at.
+const TICK_VEL: u8 = 100;
+const TOCK_VEL: u8 = 56;
+
+/// The bed a track is: its first note's (a bed holds one sound). The ticking is a tick
+/// tick when every note is a short, firm tick; otherwise (a soft tock among them, or the
+/// held notes a style writes) a tick tock.
 pub fn bed_of_track(t: &Track) -> Option<&'static Bed> {
-    t.notes.first().and_then(|n| bed_of(n.key))
+    let b = t.notes.first().and_then(|n| bed_of(n.key))?;
+    if b.key == fx::TICKING && t.notes.iter().all(|n| n.vel >= fx::TICK_FROM && n.len <= PPQ / 8) {
+        return BEDS.iter().find(|x| x.name == "Tick tick");
+    }
+    Some(b)
 }
 
 /// The beds' tracks, by index.
@@ -170,7 +181,11 @@ pub fn add(p: &mut Project, b: &Bed, rain: Option<RainKind>) -> usize {
         ..Track::new(b.name, Source::Kit(KitKind::CityFx), i)
     };
     let key = if b.name == "Rain" { rain.unwrap_or(RainKind::ALL[0]).key() } else { b.key };
-    t.notes.push(Note { start: 0, len: end.max(1), key, vel: 100 });
+    t.notes = if b.key == fx::TICKING {
+        ticks(end.max(1), p.bar_ticks(), b.name == "Tick tock")
+    } else {
+        vec![Note { start: 0, len: end.max(1), key, vel: 100 }]
+    };
     p.tracks.push(t);
     if b.key == fx::THUNDER {
         // (timed by the sections, as the City track's option always was)
@@ -190,17 +205,17 @@ fn music_end(p: &Project) -> u32 {
 
 /// The ticking's notes: a tick on every beat of the tempo (each quarter note, so it keeps
 /// the bpm shown), counted again from each bar line so it never drifts from the bars in
-/// an odd metre; the beat a little stronger than the one after it, as a clock's tick and
-/// tock.
-fn ticks(end: u32, bar: u32, vel: u8) -> Vec<Note> {
-    let tock = (vel as u32 * 4 / 5).max(1) as u8;
+/// an odd metre. With `tock`, the beat after each tick is a tock (a soft note: the kit's
+/// lower tock), else every beat is a tick.
+fn ticks(end: u32, bar: u32, tock: bool) -> Vec<Note> {
     let mut out = Vec::new();
     let mut b = 0;
     while b < end {
         let mut at = b;
         let mut k = 0;
         while at < (b + bar).min(end) {
-            out.push(Note { start: at, len: (PPQ / 8).min(end - at), key: fx::TICKING, vel: if k % 2 == 0 { vel } else { tock } });
+            let vel = if tock && k % 2 == 1 { TOCK_VEL } else { TICK_VEL };
+            out.push(Note { start: at, len: (PPQ / 8).min(end - at), key: fx::TICKING, vel });
             at += PPQ;
             k += 1;
         }
@@ -213,18 +228,18 @@ fn ticks(end: u32, bar: u32, vel: u8) -> Vec<Note> {
 /// style wrote and however the piece has grown or shrunk since: one held note (rain's
 /// main kind; a second kind of rain the style added stays as it was), at the loudest the
 /// style had it, the level and switch being the listener's to set. The ticking is a tick
-/// on every beat at the piece's tempo. Thunder keeps its claps, inside the piece. Returns
+/// on every beat at the piece's tempo, tick and tock or tick tick. Thunder keeps its claps, inside the piece. Returns
 /// whether anything changed.
 pub fn fit(p: &mut Project) -> bool {
     let (end, bar) = (music_end(p), p.bar_ticks());
     let mut changed = false;
     for t in p.tracks.iter_mut().filter(|t| t.ambience) {
         let Some(first) = t.notes.first().copied() else { continue };
-        let Some(b) = bed_of(first.key) else { continue };
+        let Some(b) = bed_of_track(t) else { continue };
         let vel = t.notes.iter().map(|n| n.vel).max().unwrap_or(100);
         let notes = match b.key {
             fx::THUNDER => t.notes.iter().filter(|n| n.start < end).map(|n| Note { len: n.len.min(end - n.start), ..*n }).collect(),
-            fx::TICKING => ticks(end, bar, vel),
+            fx::TICKING => ticks(end, bar, b.name == "Tick tock"),
             _ => {
                 let mut v = vec![Note { start: 0, len: end, key: first.key, vel }];
                 v.extend(
@@ -355,7 +370,12 @@ mod tests {
                     fx::THUNDER => assert!(t.notes.iter().all(|n| n.end() <= end), "{what}"),
                     fx::TICKING => {
                         let starts: Vec<u32> = t.notes.iter().map(|n| n.start).collect();
+                        // tick and tock by turns from each bar line, or every one a tick
                         let bar = p.bar_ticks();
+                        for n in &t.notes {
+                            let tock = b.name == "Tick tock" && (n.start % bar) / PPQ % 2 == 1;
+                            assert_eq!(n.vel < fx::TICK_FROM, tock, "{what} {}: at {}", b.name, n.start);
+                        }
                         let want: Vec<u32> = (0..end / bar).flat_map(|b| (0..bar.div_ceil(PPQ)).map(move |k| b * bar + k * PPQ)).collect();
                         assert_eq!(starts, want, "{what}: ticking");
                     }
@@ -365,8 +385,10 @@ mod tests {
         };
         for style in crate::compose::Style::ALL {
             let mut p = compose(&Recipe { style, ..Recipe::random(5) }, style.tempo(), style.meter().unwrap_or((4, 4)), 24);
-            let ticking = BEDS.iter().find(|b| b.key == fx::TICKING).unwrap();
-            add(&mut p, ticking, None);
+            for name in ["Tick tock", "Tick tick"] {
+                let i = add(&mut p, BEDS.iter().find(|b| b.name == name).unwrap(), None);
+                assert_eq!(bed_of_track(&p.tracks[i]).unwrap().name, name, "{style:?}");
+            }
             check(&p, &format!("{style:?}"));
             // longer, then shorter (by its length, its notes cut)
             p.length_bars += 8;

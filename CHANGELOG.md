@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.6 — 2026-12-07
+
+- **The tick has its tock again**: two clocks in the ambience **+ Add** menu, **Tick tock**
+  (a tick, then a lower tock, as before 0.15.5) and **Tick tick** (the same tick every
+  beat), both on every beat at the piece's tempo. Derelict and older files get their tock
+  back. The tock plays on the Ticking key when it's played softly (velocity below 64), so
+  MIDI files keep the same keys.
+
 ## 0.15.5 — 2026-12-06
 
 - **A `.kibble` is now a zip archive** holding everything to open the piece as it was:

@@ -35,7 +35,7 @@ impl KitKind {
     pub fn key_names(self) -> Vec<(u8, u8, &'static str)> {
         let mut v: Vec<(u8, u8, &'static str)> = sounds(self, 8000)
             .iter()
-            .filter(|s| self != KitKind::CityFx || s.keys.0 != kit::fx::RAIN)
+            .filter(|s| (self != KitKind::CityFx || s.keys.0 != kit::fx::RAIN) && s.vels.0 <= 1)
             .map(|s| (s.keys.0, s.keys.1, s.name))
             .collect();
         if self == KitKind::CityFx {
@@ -140,7 +140,9 @@ impl Instrument for KitPlayer {
             self.clouds.push(c);
             return;
         }
-        let Some(i) = self.sounds.iter().position(|s| (s.keys.0..=s.keys.1).contains(&key)) else { return };
+        let Some(i) = self.sounds.iter().position(|s| (s.keys.0..=s.keys.1).contains(&key) && (s.vels.0..=s.vels.1).contains(&vel)) else {
+            return;
+        };
         let s = &self.sounds[i];
         let rate = if s.pitched() { 2f64.powf((key as f64 - s.root as f64) / 12.0) } else { 1.0 };
         let looped = s.looped.is_some();
@@ -295,5 +297,24 @@ mod tests {
             k.render(&mut l, &mut r);
         }
         assert!(k.voices.is_empty());
+    }
+
+    /// The ticking's tock is a velocity layer: a soft note plays the lower tock, a firm one
+    /// the tick, each about as loud.
+    #[test]
+    fn a_soft_tick_is_a_tock() {
+        let hit = |vel: u8| {
+            let mut k = KitPlayer::new(KitKind::CityFx, 48000);
+            k.note_on(kit::fx::TICKING, vel);
+            let (mut l, mut r) = (vec![0.0; 2400], vec![0.0; 2400]);
+            k.render(&mut l, &mut r);
+            let crossings = l.windows(2).filter(|w| (w[0] < 0.0) != (w[1] < 0.0)).count();
+            let peak = l.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+            (crossings, peak)
+        };
+        let (tick, tock) = (hit(100), hit(56));
+        assert!(tock.0 * 10 < tick.0 * 9, "the tock is lower: {} against {} crossings", tock.0, tick.0);
+        assert!(tock.1 > 0.5 * tick.1 && tock.1 < tick.1, "the tock a little softer: {} against {}", tock.1, tick.1);
+        assert_eq!(KitKind::CityFx.key_names().iter().filter(|k| k.0 == kit::fx::TICKING).count(), 1);
     }
 }

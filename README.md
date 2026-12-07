@@ -427,7 +427,7 @@ never audibly loops. Credits in [`assets/samples/README.md`](assets/samples/READ
 
 **Ambience.** The field sounds under the music (rain, thunder, a machinery hum, a neon
 buzz, tape hiss, vinyl crackle, a far-off radio, birdsong, a playground, crickets, a
-breeze, and a ship's engines, life support and ticking) aren't tracks of notes but beds of
+breeze, a ship's engines and life support, and a clock's **tick tock** or **tick tick**) aren't tracks of notes but beds of
 ambience, listed under the tracks: each a compact row with **M** to mute it, its name (a
 long one scrolls slowly to its end while the pointer rests on it), a fader lying down with
 its level lit along the top and discreet marks at -40, -18, 0 and +6 dB, in the meters'
@@ -435,8 +435,9 @@ green, amber and red (the far left is silent), and a × to take it away. Click a
 name to choose which of the nine. **+ Add** puts any of them under the
 music. Every bed runs the whole piece, from the first beat to the last bar, and follows it
 as it is made longer or shorter, so none stops early; how loud each is, and whether it
-plays, is yours to set (thunder claps before the sections; the **ticking** ticks on every
-beat at the piece's tempo, the beat after a little softer, as a clock's tick and tock). Each
+plays, is yours to set (thunder claps before the sections). The clock ticks on every beat
+at the piece's tempo: **Tick tock** a tick and then a lower, softer tock, **Tick tick**
+every beat the same tick. Each
 style brings its own (Canopy birdsong and a breeze, Tarn crickets, a breeze, tape hiss and
 crackle, Nocturne its rain, Noir none); the score's own effects (risers, booms, distant
 metal) stay a track, **Effects**. They play, render and export as before; pieces saved
@@ -446,7 +447,7 @@ before open with their City tracks split into beds the same way, sounding just a
 hum and a buzzing neon sign that loop for as long as you hold the key, thunder, distant
 metal, sub booms, braams, risers, reversed cymbals, glass grains, drones and timpani; a
 derelict ship's hull groaning and pipes clanging (both tuned), steam hissing, metal
-scraping, a tick, and throbbing engines, a life-support pump and tape hiss that loop for
+scraping, a clock's tick (and, played softly, its tock), and throbbing engines, a life-support pump and tape hiss that loop for
 as long as you hold them; a far-off radio's static, a record's crackle, birdsong, a
 playground across the field, crickets in the grass and a breeze through the trees,
 looping too; and a

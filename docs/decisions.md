@@ -1436,3 +1436,17 @@ vinyl dust, a medium hall; loose, behind the beat, phrases rising and resolving 
 - The ticking is a one-shot tick played on every quarter note (the bpm shown), counted
   again from each bar line so odd metres don't drift, the beat after softer (a tock), in
   place of a four-second loop ticking at 120 a minute whatever the tempo.
+
+## D59 — Tick tock and tick tick (2026-12-06)
+
+- 0.15.5 put the ticking on the beat but lost the tock: every beat was the same 3.1 kHz
+  tick, the next only softer. The tock (2.3 kHz, as the old loop had it) is back, and the
+  even tick is kept as a second bed: **Tick tock** and **Tick tick**.
+- Every key of the City FX kit is taken (rain kinds fill 108–115, the pitched sounds whole
+  octaves), so the tock is a velocity layer of the ticking's key, as samplers do: a note
+  at velocity 64 or more plays the tick, a softer one the tock. The ambience plays ticks at
+  100 and tocks at 56; the two samples are levelled so each sounds as loud as the old loop
+  did, the tock a little softer.
+- A ticking track is a tick tick when every note is a short, firm tick; anything else (a
+  tock, or the held notes a style writes, or a file from before) is a tick tock, so
+  Derelict and older files have their tock again. Keys in MIDI files are unchanged.

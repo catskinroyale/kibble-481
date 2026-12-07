@@ -73,9 +73,12 @@ pub mod fx {
     pub const PIPE: u8 = 12;
     /// A valve venting steam.
     pub const STEAM: u8 = 116;
-    /// Faint mechanical ticking, a relay or a clock: one tick a note (the ambience plays
-    /// one on every beat).
+    /// Faint mechanical ticking, a relay or a clock: a tick for a firm note (velocity
+    /// `TICK_FROM` or more), its lower tock for a soft one (the ambience plays one on every
+    /// beat). Every key of the kit is taken, so the tock is a velocity layer of this key.
     pub const TICKING: u8 = 117;
+    /// The softest velocity that plays the tick rather than the tock.
+    pub const TICK_FROM: u8 = 64;
     /// Tape hiss, for as long as it's held.
     pub const TAPE_HISS: u8 = 118;
     /// Metal dragged on metal.
@@ -133,6 +136,9 @@ pub struct Sound {
     /// For a sustained sound: how long it takes to swell in, and to die away
     /// once let go, in seconds.
     pub fades: (f64, f64),
+    /// The velocities it plays at: all of them, or a layer (the ticking's tick for a firm
+    /// note, its tock for a soft one).
+    pub vels: (u8, u8),
 }
 
 impl Sound {
@@ -194,7 +200,10 @@ pub fn effects(sr: f64) -> Vec<Sound> {
         pitched(fx::HULL, "Hull Groan", 0.8, hull(sr)),
         pitched(fx::PIPE, "Pipe Clang", 0.55, pipe(sr)),
         one(fx::STEAM, "Steam Hiss", 0.3, steam(sr)),
-        one(fx::TICKING, "Ticking", 0.25, ticking(sr)),
+        // (the tick played firmly, the tock softly: each as loud as the old loop's at the
+        // velocities the ambience plays them)
+        Sound { vels: (fx::TICK_FROM, 127), ..one(fx::TICKING, "Ticking", 0.09, ticking(sr, 3100.0)) },
+        Sound { vels: (1, fx::TICK_FROM - 1), ..one(fx::TICKING, "Tock", 0.17, ticking(sr, 2300.0)) },
         looping(fx::TAPE_HISS, "Tape Hiss", 0.06, tape_hiss(sr), (1.5, 2.0)),
         one(fx::SCRAPE, "Metal Scrape", 0.4, scrape(sr)),
         looping(fx::ENGINE, "Engine Throb", 0.7, engine(sr), (2.0, 3.0)),
@@ -221,7 +230,7 @@ fn finish(data: Vec<f64>, gain: f64) -> Arc<[f32]> {
 }
 
 fn one(key: u8, name: &'static str, gain: f64, data: Vec<f64>) -> Sound {
-    Sound { name, keys: (key, key), root: key, data: finish(data, gain), looped: None, fades: (0.6, 2.5) }
+    Sound { name, keys: (key, key), root: key, data: finish(data, gain), looped: None, fades: (0.6, 2.5), vels: (1, 127) }
 }
 
 /// An unpitched sustained sound on one key, looping until it is let go.
@@ -233,7 +242,7 @@ fn looping(key: u8, name: &'static str, gain: f64, (data, looped): (Vec<f64>, (u
 /// on `base + MADE_AT`. Sounds that play an octave below their keys are made
 /// an octave down.
 fn pitched(base: u8, name: &'static str, gain: f64, data: Vec<f64>) -> Sound {
-    Sound { name, keys: (base, base + 11), root: base + MADE_AT, data: finish(data, gain), looped: None, fades: (0.6, 2.5) }
+    Sound { name, keys: (base, base + 11), root: base + MADE_AT, data: finish(data, gain), looped: None, fades: (0.6, 2.5), vels: (1, 127) }
 }
 
 /// The frequency of the made-at note in the octave of keys from `base`.
@@ -1042,14 +1051,13 @@ fn steam(sr: f64) -> Vec<f64> {
     out
 }
 
-/// Ticking, a relay or a clock somewhere in the machinery: one tick, a click of filtered
-/// noise and a brief metallic ring. The ambience plays one on every beat, so it keeps the
-/// piece's tempo (the beat after a little softer, as a tock).
-fn ticking(sr: f64) -> Vec<f64> {
+/// Ticking, a relay or a clock somewhere in the machinery: one tick (3.1 kHz) or tock
+/// (2.3 kHz), a click of filtered noise and a brief metallic ring. The ambience plays one
+/// on every beat, so it keeps the piece's tempo.
+fn ticking(sr: f64, hz: f64) -> Vec<f64> {
     let n = len(sr, 0.06);
     let mut noise = Noise::new(54);
     let (mut bp, mut osc) = (Svf::default(), Osc::default());
-    let hz = 3100.0;
     let mut out: Vec<f64> = (0..n)
         .map(|j| {
             let t = j as f64 / sr;
