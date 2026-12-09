@@ -8,7 +8,7 @@
 //! `bass`, `city`, `drone` (select that track), `added` (add a Neon section),
 //! `pursuit`, `blackout`, `momento`, `noir`, `overcity`, `derelict`, `homeward`, `return`, `chamber`, `orbit`, `nebula`, `vigil`, `cinder`, `filmstrip`, `strata` (write the piece in that style), `volume` (the volume lane,
 //! with some bars set), `reorder` (the pane reordering the gallery's photos, from the
-//! folder `KIBBLE_SCREENSHOT_PHOTOS` names), `photos` (that folder as the gallery's, without the pane), `prefs` (the Preferences window), `guide` (the Guide), `mashup` (Tarn with Deep Field, the switch on and three saved), `drawer-closed` (the settings drawer put away), `inout` (the gallery fading in and out over 8 s each way, longer than its images, no outro).
+//! folder `KIBBLE_SCREENSHOT_PHOTOS` names), `photos` (that folder as the gallery's, without the pane), `prefs` (the Preferences window), `guide` (the Guide), `mashup` (Tarn with Deep Field, the switch on and three saved), `drawer-closed` (the settings drawer put away), `comp` (the compressor on for the first three tracks), `inout` (the gallery fading in and out over 8 s each way, longer than its images, no outro).
 //! `KIBBLE_SCREENSHOT_INPUT` plays input first, `;`-separated, six frames apart:
 //! `c:x,y` clicks there, `w:x,y,dy` scrolls there (points); `p:x,y` presses there,
 //! `m:x,y` moves there and `r:x,y` lets go there, for drags.

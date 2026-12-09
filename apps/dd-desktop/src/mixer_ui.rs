@@ -1,7 +1,8 @@
 //! The mixer: a channel strip per track and the master. The fader law, meters and
 //! knobs are Ambient MIDI Generator's (`mixer_ui.rs`, MIT).
 
-use dd_seq::project::{HIGH_CUT_OFF, LOW_CUT_OFF, SILENT_DB, level_at, level_gain};
+use dd_dsp::effects::MAX_REDUCTION_DB;
+use dd_seq::project::{Comp, HIGH_CUT_OFF, LOW_CUT_OFF, SILENT_DB, level_at, level_gain};
 use eframe::egui::{self, Align2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use crate::app::App;
@@ -22,6 +23,7 @@ impl App {
         let t = Tokens::get(ui.ctx());
         let n = self.doc.project.tracks.len();
         let peaks: Vec<f32> = (0..n).map(|i| self.meter(i)).collect();
+        let reductions: Vec<f32> = (0..n).map(|i| self.reductions.get(i).copied().unwrap_or(0.0)).collect();
         let lit: Vec<bool> = (0..n).map(|i| self.doc.project.audible(i)).collect();
         // where the playhead is, in bars, for each track's volume bar by bar
         let at_bar = self.heard().max(0.0) / self.doc.project.bar_secs();
@@ -57,6 +59,7 @@ impl App {
                                     let g = level_gain(level_at(&tr.levels, at_bar));
                                     if g <= 1e-6 { SILENT_DB } else { tr.strip.gain_db + 20.0 * g.log10() }
                                 });
+                                let preset = Comp::for_role(tr.role, tr.source.is_drums());
                                 let s = &mut tr.strip;
                                 knob(
                                     ui,
@@ -103,6 +106,10 @@ impl App {
                                 rule(ui, &t);
                                 ui.add_space(GAP);
                                 sends_and_cuts(ui, s);
+                                ui.add_space(GAP);
+                                rule(ui, &t);
+                                ui.add_space(GAP);
+                                compressor(ui, &mut s.comp, preset, reductions[i], &t);
                             });
                         })
                     });
@@ -218,6 +225,136 @@ fn sends_and_cuts(ui: &mut Ui, s: &mut dd_seq::project::Strip) {
             |hz| if hz >= HIGH_CUT_OFF { "Off".into() } else { hz_text(hz) },
         );
     });
+}
+
+/// The compressor: its switch and how much it's taking off, then (when on) threshold
+/// and ratio, attack and release as dials, and make-up gain. Each dial points straight
+/// up at the setting for the track's part, which a double-click returns to.
+fn compressor(ui: &mut Ui, c: &mut Comp, preset: Comp, reduction: f32, t: &Tokens) {
+    const R: f32 = 10.0;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let mut on = c.on;
+        let help = "Compressor: evens out the track's loud and soft notes. It starts from settings for the track's part, \
+                    and never takes off more than 6 dB";
+        if toggle(ui, "C", &mut on, t.accent, help) {
+            *c = if on && c.is_unused() { preset } else { Comp { on, ..*c } };
+        }
+        reduction_meter(ui, if c.on { reduction } else { 0.0 }, c.on, t);
+    });
+    if !c.on {
+        return;
+    }
+    ui.add_space(3.0);
+    let dial = |ui: &mut Ui, label: &str, help: &str, v: &mut f32, range: (f32, f32), mid: f32, log: bool, text: fn(f32) -> String| {
+        let spec = DialSpec { label, help, neutral: mid, turns: -1.0..=1.0, radius: R, layout: DialLayout::Under };
+        widgets::dial(ui, &spec, v, |v| split_turn(v, range, mid, log), |x| split_value(x, range, mid, log), text);
+    };
+    ui.columns(2, |col| {
+        dial(
+            &mut col[0],
+            "Thresh",
+            "Louder than this is turned down. Lower it until the loudest notes lose 3 to 6 dB",
+            &mut c.threshold_db,
+            Comp::THRESHOLD,
+            preset.threshold_db,
+            false,
+            |v| format!("{:.1} dB", v),
+        );
+        dial(
+            &mut col[1],
+            "Ratio",
+            "How hard: at 4:1, 4 dB over the threshold comes out 1 dB over",
+            &mut c.ratio,
+            Comp::RATIO,
+            preset.ratio,
+            true,
+            |v| format!("{:.1}:1", v),
+        );
+    });
+    ui.add_space(3.0);
+    ui.columns(2, |col| {
+        dial(
+            &mut col[0],
+            "Attack",
+            "How soon it acts: slower lets a hit's front through, faster catches it",
+            &mut c.attack_ms,
+            Comp::ATTACK,
+            preset.attack_ms,
+            true,
+            |v| format!("{:.0} ms", v),
+        );
+        dial(
+            &mut col[1],
+            "Release",
+            "How soon it lets go once the level falls",
+            &mut c.release_ms,
+            Comp::RELEASE,
+            preset.release_ms,
+            true,
+            |v| format!("{:.0} ms", v),
+        );
+    });
+    ui.add_space(3.0);
+    knob(
+        ui,
+        "Make-up",
+        &mut c.makeup_db,
+        Comp::MAKEUP.0..=Comp::MAKEUP.1,
+        0.0,
+        |v| format!("+{v:.1} dB"),
+        "Gain after compressing, to bring the level back",
+        t,
+    );
+}
+
+/// How much the compressor is taking off, filling from the left up to 6 dB, amber at
+/// the most.
+fn reduction_meter(ui: &mut Ui, db: f32, on: bool, t: &Tokens) {
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(r, 3.0, t.canvas);
+    let frac = (db / MAX_REDUCTION_DB).clamp(0.0, 1.0);
+    if frac > 0.0 {
+        let fill = Rect::from_min_size(r.min, vec2(r.width() * frac, r.height()));
+        let colour = if db >= MAX_REDUCTION_DB - 0.5 { t.solo } else { t.accent };
+        p.rect_filled(fill, 3.0, colour.gamma_multiply(0.55));
+    }
+    let text = if !on {
+        "Comp off".to_string()
+    } else if db > 0.05 {
+        format!("−{db:.1} dB")
+    } else {
+        "Comp".to_string()
+    };
+    p.text(r.center(), Align2::CENTER_CENTER, text, t.mono(10.0), if on { t.text } else { t.text_label });
+    resp.on_hover_text("How much the compressor is taking off now (at most 6 dB)");
+}
+
+/// The turn (-1..1) of a value whose dial points straight up at `mid`: each half covers
+/// its side of the range, evenly or (`log`) by ratio.
+fn split_turn(v: f32, (lo, hi): (f32, f32), mid: f32, log: bool) -> f32 {
+    let f = |x: f32| if log { x.max(1e-6).ln() } else { x };
+    let (v, lo, hi, mid) = (f(v.clamp(lo, hi)), f(lo), f(hi), f(mid));
+    if v < mid { (v - mid) / (mid - lo).max(1e-6) } else { (v - mid) / (hi - mid).max(1e-6) }
+}
+
+/// The value at a turn, the inverse of [`split_turn`], rounded to read cleanly.
+fn split_value(x: f32, (lo, hi): (f32, f32), mid: f32, log: bool) -> f32 {
+    let f = |x: f32| if log { x.max(1e-6).ln() } else { x };
+    let (flo, fhi, fmid) = (f(lo), f(hi), f(mid));
+    let y = if x < 0.0 { fmid + x * (fmid - flo) } else { fmid + x * (fhi - fmid) };
+    let v = (if log { y.exp() } else { y }).clamp(lo, hi);
+    let step = if v >= 100.0 {
+        5.0
+    } else if v >= 10.0 {
+        1.0
+    } else if log {
+        0.1
+    } else {
+        0.5
+    };
+    (v / step).round() * step
 }
 
 /// Where a frequency sits on a cut knob: 0 at 20 Hz, 1 at 20 kHz, evenly by octave.

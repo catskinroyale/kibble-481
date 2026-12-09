@@ -120,6 +120,59 @@ pub struct Strip {
     pub low_cut: f32,
     /// High cut (low-pass) in Hz, 12 dB/octave; `HIGH_CUT_OFF` (20 kHz) is off.
     pub high_cut: f32,
+    /// The compressor, after the cuts and before the fader (D60).
+    #[serde(skip_serializing_if = "Comp::is_unused")]
+    pub comp: Comp,
+}
+
+/// A track's compressor settings (D60). Off until turned on; it then starts from its
+/// role's settings ([`Comp::for_role`]). It never takes off more than
+/// [`dd_dsp::effects::MAX_REDUCTION_DB`].
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Comp {
+    pub on: bool,
+    pub threshold_db: f32,
+    /// n:1.
+    pub ratio: f32,
+    pub attack_ms: f32,
+    pub release_ms: f32,
+    pub makeup_db: f32,
+}
+
+impl Default for Comp {
+    fn default() -> Self {
+        Comp { on: false, threshold_db: -18.0, ratio: 2.0, attack_ms: 20.0, release_ms: 150.0, makeup_db: 0.0 }
+    }
+}
+
+impl Comp {
+    pub const THRESHOLD: (f32, f32) = (-48.0, 0.0);
+    pub const RATIO: (f32, f32) = (1.0, 10.0);
+    pub const ATTACK: (f32, f32) = (1.0, 100.0);
+    pub const RELEASE: (f32, f32) = (20.0, 1000.0);
+    pub const MAKEUP: (f32, f32) = (0.0, 12.0);
+
+    /// Where a track's compressor starts, by what it plays: the lead (the voice of the
+    /// piece) 3:1, 15 ms, 100 ms; bass 4:1; drums 4:1 with a slow attack (25 ms) so
+    /// the hits keep their front; everything else a gentle 2:1. Each aims at 3 to 6 dB
+    /// off on the loudest notes at a track's usual level.
+    pub fn for_role(role: Option<crate::palette::Role>, drums: bool) -> Comp {
+        use crate::palette::Role;
+        let c = Comp { on: true, ..Comp::default() };
+        match role {
+            _ if drums => Comp { threshold_db: -20.0, ratio: 4.0, attack_ms: 25.0, release_ms: 100.0, ..c },
+            Some(Role::Drums) => Comp { threshold_db: -20.0, ratio: 4.0, attack_ms: 25.0, release_ms: 100.0, ..c },
+            Some(Role::Bass) => Comp { threshold_db: -20.0, ratio: 4.0, attack_ms: 15.0, release_ms: 120.0, ..c },
+            Some(Role::Lead | Role::Answer) => Comp { threshold_db: -20.0, ratio: 3.0, attack_ms: 15.0, release_ms: 100.0, ..c },
+            _ => c,
+        }
+    }
+
+    /// Off and never changed: not worth writing in a file.
+    pub fn is_unused(&self) -> bool {
+        *self == Comp::default()
+    }
 }
 
 impl Default for Strip {
@@ -135,6 +188,7 @@ impl Default for Strip {
             solo: false,
             low_cut: LOW_CUT_OFF,
             high_cut: HIGH_CUT_OFF,
+            comp: Comp::default(),
         }
     }
 }

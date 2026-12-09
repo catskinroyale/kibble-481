@@ -12,7 +12,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use dd_dsp::Instrument;
-use dd_dsp::effects::{CutFilter, EchoFx, Ensemble, Tape, soft_clip};
+use dd_dsp::effects::{Compressor, CutFilter, EchoFx, Ensemble, Tape, soft_clip};
 use dd_dsp::fx::Fx;
 use dd_dsp::patch::Patch;
 use dd_dsp::reverb::Reverb;
@@ -39,6 +39,8 @@ pub struct Shared {
     /// Seconds of audio rendered ahead of the speakers.
     latency_bits: AtomicU64,
     peaks: Vec<AtomicU32>,
+    /// Each track's compressor's most gain reduction, in dB.
+    reductions: Vec<AtomicU32>,
 }
 
 impl Shared {
@@ -50,6 +52,7 @@ impl Shared {
             playing: AtomicBool::new(false),
             latency_bits: AtomicU64::new(0f64.to_bits()),
             peaks: (0..MAX_TRACKS + 2).map(|_| AtomicU32::new(0)).collect(),
+            reductions: (0..MAX_TRACKS).map(|_| AtomicU32::new(0)).collect(),
         })
     }
 
@@ -87,6 +90,18 @@ impl Shared {
 
     pub fn take_master(&self) -> (f32, f32) {
         (self.take_peak(MAX_TRACKS), self.take_peak(MAX_TRACKS + 1))
+    }
+
+    /// The most a track's compressor has taken off since the last call, in dB (and
+    /// starts the next).
+    pub fn take_reduction(&self, track: usize) -> f32 {
+        self.reductions.get(track).map_or(0.0, |p| f32::from_bits(p.swap(0, Ordering::Relaxed)))
+    }
+
+    fn push_reduction(&self, i: usize, db: f32) {
+        if let Some(p) = self.reductions.get(i) {
+            p.fetch_max(db.max(0.0).to_bits(), Ordering::Relaxed);
+        }
     }
 
     fn push_peak(&self, i: usize, v: f32) {
@@ -219,6 +234,9 @@ struct Slot {
     gains: Gains,
     /// The strip's low and high cut.
     cut: CutFilter,
+    /// The strip's compressor, and whether it was on in the last block.
+    comp: Compressor,
+    comp_on: bool,
     l: Vec<f32>,
     r: Vec<f32>,
 }
@@ -330,7 +348,15 @@ impl Engine {
             Cmd::Instruments(list) => {
                 self.slots = list
                     .into_iter()
-                    .map(|inst| Slot { inst, gains: Gains::default(), cut: CutFilter::new(self.sr), l: Vec::new(), r: Vec::new() })
+                    .map(|inst| Slot {
+                        inst,
+                        gains: Gains::default(),
+                        cut: CutFilter::new(self.sr),
+                        comp: Compressor::new(self.sr),
+                        comp_on: false,
+                        l: Vec::new(),
+                        r: Vec::new(),
+                    })
                     .collect();
                 self.apply_tuning();
                 self.snap_gains();
@@ -384,6 +410,7 @@ impl Engine {
             Cmd::Panic => {
                 for s in self.slots.iter_mut() {
                     s.inst.reset();
+                    s.comp.clear();
                 }
                 self.reverb.clear();
                 self.echo.clear();
@@ -604,6 +631,19 @@ impl Engine {
             }
             if s.cut.active() {
                 s.cut.process(&mut s.l, &mut s.r);
+            }
+            let comp = self.mix.strips.get(ti).map(|st| st.comp).filter(|c| c.on);
+            let mut reduction = 0.0;
+            if let Some(c) = comp {
+                if !s.comp_on {
+                    s.comp.clear();
+                }
+                s.comp.set(c.threshold_db, c.ratio, c.attack_ms, c.release_ms, c.makeup_db);
+                reduction = s.comp.process(&mut s.l, &mut s.r);
+            }
+            s.comp_on = comp.is_some();
+            if ti < MAX_TRACKS {
+                self.shared.push_reduction(ti, reduction);
             }
             let chorus = ens_on && self.mix.strips.get(ti).is_some_and(|st| st.ensemble);
             let (out_l, out_r) = if chorus { (&mut ens_l[..], &mut ens_r[..]) } else { (&mut *left, &mut *right) };

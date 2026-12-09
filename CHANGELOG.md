@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.15.7 — 2026-12-09
+
+- **A compressor on every track**: press **C** at the foot of a mixer strip. It starts
+  from settings for the track's part (lead 3:1, bass 4:1, drums 4:1 with a slow attack so
+  hits keep their front, everything else a gentle 2:1), with dials for threshold, ratio,
+  attack and release, make-up gain, and a bar showing how much it's taking off. It never
+  takes off more than 6 dB. It comes after the low and high cuts and before the fader and
+  sends, and is saved with the piece. Off unless turned on, so existing mixes sound as
+  they did.
+
 ## 0.15.6 — 2026-12-07
 
 - **The tick has its tock again**: two clocks in the ambience **+ Add** menu, **Tick tock**

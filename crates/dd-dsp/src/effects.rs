@@ -325,6 +325,162 @@ impl CutFilter {
     }
 }
 
+/// The most a track's compressor ever takes off, in dB: past this a track loses its
+/// life, so the gain reduction stops here however far over the threshold it goes.
+pub const MAX_REDUCTION_DB: f32 = 6.0;
+/// The soft knee's width in dB, centred on the threshold.
+const KNEE_DB: f32 = 6.0;
+
+/// A track's compressor, after its cuts and before its fader: both sides follow one
+/// detector (the louder side's peak), so the image doesn't shift. A soft knee, attack
+/// and release on the gain reduction in dB, at most [`MAX_REDUCTION_DB`] taken off,
+/// then make-up gain. Allocation-free.
+#[derive(Clone, Copy, Debug)]
+pub struct Compressor {
+    sr: f32,
+    threshold_db: f32,
+    /// 1 - 1/ratio: the share of the level over the threshold taken off.
+    slope: f32,
+    attack: f32,
+    release: f32,
+    /// The make-up gain now and where it's gliding to, as gains.
+    makeup: f32,
+    makeup_to: f32,
+    /// The level it's following: up at once with each peak, falling at the release.
+    level: f32,
+    /// The gain reduction now, in dB (0 or more).
+    reduction: f32,
+}
+
+impl Compressor {
+    pub fn new(sr: f32) -> Compressor {
+        let mut c = Compressor {
+            sr,
+            threshold_db: 0.0,
+            slope: 0.0,
+            attack: 0.0,
+            release: 0.0,
+            makeup: 1.0,
+            makeup_to: 1.0,
+            level: 0.0,
+            reduction: 0.0,
+        };
+        c.set(-18.0, 2.0, 20.0, 120.0, 0.0);
+        c.makeup = c.makeup_to;
+        c
+    }
+
+    /// Threshold and make-up in dB, ratio (1 or more, as n:1), attack and release in ms.
+    pub fn set(&mut self, threshold_db: f32, ratio: f32, attack_ms: f32, release_ms: f32, makeup_db: f32) {
+        self.threshold_db = threshold_db;
+        self.slope = 1.0 - 1.0 / ratio.max(1.0);
+        let coef = |ms: f32| (-1.0 / (ms.max(0.1) * 0.001 * self.sr)).exp();
+        self.attack = coef(attack_ms);
+        self.release = coef(release_ms);
+        self.makeup_to = 10f32.powf(makeup_db / 20.0);
+    }
+
+    /// Forget the level it was following (after it was off, or a panic).
+    pub fn clear(&mut self) {
+        self.level = 0.0;
+        self.reduction = 0.0;
+        self.makeup = self.makeup_to;
+    }
+
+    /// The gain reduction in dB a level in dB asks for: none below the knee, the
+    /// ratio's share above it, a smooth curve between, never past the most.
+    fn wanted(&self, level_db: f32) -> f32 {
+        let over = level_db - self.threshold_db;
+        let gr = if 2.0 * over < -KNEE_DB {
+            0.0
+        } else if 2.0 * over <= KNEE_DB {
+            self.slope * (over + KNEE_DB / 2.0).powi(2) / (2.0 * KNEE_DB)
+        } else {
+            self.slope * over
+        };
+        gr.min(MAX_REDUCTION_DB)
+    }
+
+    /// Compress a block in place; returns the most gain reduction in it, in dB.
+    pub fn process(&mut self, l: &mut [f32], r: &mut [f32]) -> f32 {
+        let n = l.len().min(r.len());
+        let (m0, m1) = (self.makeup, self.makeup_to);
+        let inv = 1.0 / n.max(1) as f32;
+        let mut most = 0.0f32;
+        for k in 0..n {
+            // the level falls at the release, so the reduction lets go at its pace, and
+            // the reduction comes in at the attack, so a hit's front gets through
+            let peak = l[k].abs().max(r[k].abs());
+            self.level = if peak > self.level { peak } else { self.level * self.release };
+            let level_db = if self.level > 1e-6 { 20.0 * self.level.log10() } else { -120.0 };
+            let want = self.wanted(level_db);
+            self.reduction = if want > self.reduction { want + (self.reduction - want) * self.attack } else { want };
+            most = most.max(self.reduction);
+            let g = (-self.reduction * std::f32::consts::LN_10 / 20.0).exp() * (m0 + (m1 - m0) * (k + 1) as f32 * inv);
+            l[k] *= g;
+            r[k] *= g;
+        }
+        self.makeup = m1;
+        most
+    }
+}
+
+#[cfg(test)]
+mod compressor_tests {
+    use super::*;
+
+    /// The steady level (dB) of a 1 kHz tone at `in_db` once compressed, and the
+    /// reduction it reported.
+    fn through(c: &mut Compressor, in_db: f32, secs: f32) -> (f32, f32) {
+        let sr = 48_000.0;
+        let a = 10f32.powf(in_db / 20.0);
+        let n = (secs * sr) as usize;
+        let mut l: Vec<f32> = (0..n).map(|i| a * (TAU * 1000.0 * i as f32 / sr).sin()).collect();
+        let mut r = l.clone();
+        let gr = c.process(&mut l, &mut r);
+        let peak = l[n / 2..].iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        (20.0 * peak.log10(), gr)
+    }
+
+    #[test]
+    fn compresses_over_the_threshold_by_its_ratio() {
+        let mut c = Compressor::new(48_000.0);
+        c.set(-20.0, 4.0, 10.0, 100.0, 0.0);
+        // well under the knee: untouched
+        let (out, gr) = through(&mut c, -30.0, 0.5);
+        assert!((out + 30.0).abs() < 0.05 && gr < 0.01, "{out} {gr}");
+        // 8 dB over at 4:1: 6 dB taken off, to 2 dB over
+        let (out, gr) = through(&mut c, -12.0, 0.5);
+        assert!((out + 18.0).abs() < 0.2, "{out}");
+        assert!((gr - 6.0).abs() < 0.2, "{gr}");
+        // make-up brings it back up
+        c.set(-20.0, 4.0, 10.0, 100.0, 3.0);
+        let (out, _) = through(&mut c, -12.0, 0.5);
+        assert!((out + 15.0).abs() < 0.2, "{out}");
+    }
+
+    #[test]
+    fn never_takes_off_more_than_six_db() {
+        let mut c = Compressor::new(48_000.0);
+        c.set(-40.0, 10.0, 5.0, 100.0, 0.0);
+        let (out, gr) = through(&mut c, -6.0, 0.5);
+        assert!(gr <= MAX_REDUCTION_DB + 1e-3, "{gr}");
+        assert!((out + 12.0).abs() < 0.2, "{out}");
+    }
+
+    #[test]
+    fn a_slow_attack_lets_the_hit_through() {
+        let sr = 48_000.0;
+        let mut c = Compressor::new(sr);
+        c.set(-20.0, 4.0, 25.0, 100.0, 0.0);
+        let mut l = vec![0.5f32; 48];
+        let mut r = l.clone();
+        c.process(&mut l, &mut r);
+        // the first millisecond of a hit is barely touched
+        assert!(l[47] > 0.45, "{}", l[47]);
+    }
+}
+
 #[cfg(test)]
 mod cut_tests {
     use super::*;

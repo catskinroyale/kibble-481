@@ -262,6 +262,9 @@ pub struct App {
     /// from the engine once a frame and shared by the track list and the mixer, rising at
     /// once and falling smoothly.
     pub(crate) meters: Vec<f32>,
+    /// Each track's compressor's gain reduction in dB, rising at once and falling like
+    /// the meters.
+    pub(crate) reductions: Vec<f32>,
     meters_at: f64,
     snapshot: Option<crate::snapshot::Snapshot>,
 }
@@ -342,6 +345,7 @@ impl App {
             shape: Shape::default(),
             audition: None,
             meters: Vec::new(),
+            reductions: Vec::new(),
             meters_at: 0.0,
             snapshot: crate::snapshot::Snapshot::from_env(),
         };
@@ -480,6 +484,12 @@ impl App {
             }
             if snap.wants("drawer-closed") {
                 app.settings.drawer_open = false;
+            }
+            if snap.wants("comp") {
+                // the compressor on for the first three tracks, from their parts' settings
+                for t in app.doc.project.tracks.iter_mut().take(3) {
+                    t.strip.comp = dd_seq::project::Comp::for_role(t.role, t.source.is_drums());
+                }
             }
             if snap.wants("volume") {
                 // the volume lane, with the selected track rising over six bars and falling at the end
@@ -865,7 +875,15 @@ impl App {
                 *m = 0.0;
             }
         }
-        if self.meters.iter().any(|m| *m > 0.0) {
+        self.reductions.resize(n, 0.0);
+        for (i, g) in self.reductions.iter_mut().enumerate() {
+            let fresh = self.audio.as_ref().map_or(0.0, |a| a.shared.take_reduction(i));
+            *g = fresh.max(*g - 26.0 * dt);
+            if *g < 0.05 {
+                *g = 0.0;
+            }
+        }
+        if self.meters.iter().any(|m| *m > 0.0) || self.reductions.iter().any(|g| *g > 0.0) {
             ctx.request_repaint();
         }
     }

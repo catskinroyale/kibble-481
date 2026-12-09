@@ -561,7 +561,30 @@ octave, 20 Hz–20 kHz) filter the track's sound after its instrument, so they w
 on the synth, the kits and SoundFonts: a SoundFont has no high-pass of its own and only
 some presets answer the brightness controller, so the filter isn't left to it. They are
 saved with the project but, having no standard MIDI message, aren't in an exported MIDI
-file for other programs. Shared effects (from Ambient MIDI Generator): eight reverb spaces including
+file for other programs.
+
+Under the dials is each track's **compressor**, after the cuts and before the fader: it
+turns the loudest moments down so a part sits steadily in the mix. Press **C** to turn it
+on; it starts from settings for the track's part, aiming to take 3 to 6 dB off the loudest
+notes:
+
+| Part | Ratio | Attack | Release |
+|---|---|---|---|
+| Lead, Answer | 3:1 | 15 ms | 100 ms |
+| Bass | 4:1 | 15 ms | 120 ms |
+| Drums | 4:1 | 25 ms (slow, so each hit keeps its front) | 100 ms |
+| Everything else | 2:1 | 20 ms | 150 ms |
+
+The bar beside **C** shows how much it is taking off as the music plays. Then lower
+**Thresh** until the loudest notes lose 3 to 6 dB, and set **Ratio** (how hard), **Attack**
+(how soon it acts) and **Release** (how soon it lets go). **Make-up** brings the level back
+afterwards. Each dial points straight up at the part's setting; double-click to return to
+it. However far over the threshold the sound goes, the compressor never takes off more
+than **6 dB**, so a track keeps its life; the bar turns amber when it's at the most. Both
+sides of a track are compressed together, so nothing shifts in the stereo picture. The
+compressor is saved with the piece; it isn't in an exported MIDI file.
+
+Shared effects (from Ambient MIDI Generator): eight reverb spaces including
 **Noir** (a vast, dark 1980s digital hall), Shimmer and Black Hole; a tempo-synced tape
 echo; a string-machine ensemble; worn **tape** over the whole mix (wow and flutter,
 saturation above a knee, a dulled top; off unless a style or you turn it up); A =

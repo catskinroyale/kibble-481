@@ -1450,3 +1450,25 @@ vinyl dust, a medium hall; loose, behind the beat, phrases rising and resolving 
 - A ticking track is a tick tick when every note is a short, firm tick; anything else (a
   tock, or the held notes a style writes, or a file from before) is a tick tock, so
   Derelict and older files have their tock again. Keys in MIDI files are unchanged.
+
+## D60 — A compressor on every track (2026-12-09)
+
+- Asked for: a compressor per track, against a mixing checklist (vocal 2–4:1, 3–6 dB off,
+  10–30 ms attack, 50–150 ms release; bass 4:1; kick and snare 4:1 with a slow 20–30 ms
+  attack; never more than about 6 dB of gain reduction).
+- Each strip has one (`Strip::comp`, `effects::Compressor`), after the cuts (the
+  checklist's order: high-pass, then compression) and before the fader, the bar levels
+  and the sends, so automation and reverb follow the compressed sound. Stereo-linked on
+  the louder side's peak, a 6 dB soft knee, the level rising at once and falling at the
+  release, the reduction coming in at the attack; make-up after.
+- The 6 dB limit is built in (`MAX_REDUCTION_DB`): the reduction stops there however far
+  over the threshold the level goes, rather than being a warning to act on.
+- Off by default, so every style's mix and the demo's loudness are as they were; turned
+  on, it starts from its role's settings (`Comp::for_role`: lead and answer 3:1, bass 4:1,
+  drums 4:1 slow attack, the rest 2:1), each at -20 or -18 dB threshold. The dials point
+  straight up at those settings. Styles don't turn it on yet.
+- A meter by the switch shows the reduction (`Shared::take_reduction`). Saved in the
+  project (left out of the file while unused, so older versions read it); not in MIDI.
+- The rest of the checklist (gain staging to -18 dBFS RMS, a mud cut at 200–400 Hz,
+  de-essing, sends with pre-delay and filtered returns, group buses with bus compression,
+  mono and A/B checks) is outside this change.

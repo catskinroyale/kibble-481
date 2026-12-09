@@ -352,3 +352,35 @@ fn pachinko_gates_the_notes_it_is_routed() {
         assert!(want.iter().any(|w| *w) && want.iter().any(|w| !*w));
     }
 }
+
+/// A track's compressor turns its loudest moments down by no more than 6 dB, leaves
+/// its quiet ones, and saves and opens with the piece.
+#[test]
+fn a_tracks_compressor_evens_it_out() {
+    use crate::project::Comp;
+    let f = fonts();
+    let mut p = rain_on_neon();
+    let lead = p.tracks.iter().position(|t| t.name == "Lead").expect("a lead");
+    p.tracks.iter_mut().enumerate().for_each(|(j, t)| t.strip.solo = j == lead);
+    // dry, so the peaks are the track's own and not its reverb's
+    p.tracks[lead].strip.reverb = 0.0;
+    p.tracks[lead].strip.echo = 0.0;
+    p.fx.tape = Default::default();
+    let (dry, _) = render_buffers(&p, &f, 24000, None);
+    // a threshold well under the lead's peaks, at a hard ratio
+    let peak_db = 20.0 * peak(&dry).log10();
+    p.tracks[lead].strip.comp =
+        Comp { threshold_db: peak_db - 24.0, ratio: 10.0, attack_ms: 1.0, ..Comp::for_role(Some(crate::palette::Role::Lead), false) };
+    let (wet, _) = render_buffers(&p, &f, 24000, None);
+    let cut = peak_db - 20.0 * peak(&wet).log10();
+    assert!(cut > 3.0 && cut < 6.5, "the peaks came down {cut:.1} dB");
+    // and back with make-up
+    p.tracks[lead].strip.comp.makeup_db = 5.0;
+    let (up, _) = render_buffers(&p, &f, 24000, None);
+    assert!(peak(&up) > peak(&wet) * 1.6);
+    // in the file, and gone from it when unused
+    let json = serde_json::to_string(&p).unwrap();
+    let back: crate::project::Project = serde_json::from_str(&json).unwrap();
+    assert_eq!(back.tracks[lead].strip.comp, p.tracks[lead].strip.comp);
+    assert!(!serde_json::to_string(&rain_on_neon()).unwrap().contains("\"comp\""));
+}
