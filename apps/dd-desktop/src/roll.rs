@@ -415,7 +415,8 @@ impl App {
         // (the beds of ambience aren't parts: they have their own panel)
         let n_tracks = self.doc.project.tracks.iter().filter(|t| !t.ambience).count().max(1);
         let row_h = (150.0 / n_tracks as f32).clamp(5.0, 16.0);
-        let arr_h = row_h * n_tracks as f32 + 4.0;
+        // the selected track's row taller, to show its notes in more detail
+        let arr_h = row_h * (n_tracks - 1) as f32 + sel_row_h(row_h) + 4.0;
         let head = Rect::from_min_max(full.min, pos2(full.right(), full.top() + HEAD_H));
         let tools = Rect::from_min_max(pos2(full.left(), head.bottom()), pos2(full.right(), head.bottom() + TOOLS_H));
         let ruler = Rect::from_min_max(pos2(full.left(), tools.bottom()), pos2(full.right(), tools.bottom() + RULER_H));
@@ -976,12 +977,30 @@ impl App {
         let p = &self.doc.project;
         let take = self.live.take.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|tk| (tk.track, tk.preview(p, self.heard())));
         let shown: Vec<usize> = (0..p.tracks.len()).filter(|&i| !p.tracks[i].ambience).collect();
-        for (row_i, &i) in shown.iter().enumerate() {
+        // each row's place: the selected track's taller
+        let mut rows: Vec<Rect> = Vec::with_capacity(shown.len());
+        let mut top = rect.top() + 2.0;
+        for &i in &shown {
+            let h = if i == self.sel { sel_row_h(row_h) } else { row_h };
+            rows.push(Rect::from_min_max(pos2(rect.left(), top), pos2(rect.right(), top + h)));
+            top += h;
+        }
+        let dragging = egui::DragAndDrop::payload::<crate::panels::TrackDrag>(ui.ctx()).map(|d| d.0);
+        for (&i, &row) in shown.iter().zip(&rows) {
             let tr = &p.tracks[i];
-            let top = rect.top() + 2.0 + row_i as f32 * row_h;
-            let row = Rect::from_min_max(pos2(rect.left(), top), pos2(rect.right(), top + row_h));
-            if i == self.sel {
+            let row_h = row.height();
+            let detail = i == self.sel;
+            if detail || dragging == Some(i) {
                 painter.rect_filled(row, 0.0, t.hover.gamma_multiply(0.6));
+            }
+            if detail {
+                // a faint line at each C, to read the notes' pitch by
+                let (lo, hi) = tr.notes.iter().fold((127u8, 0u8), |(a, b), n| (a.min(n.key), b.max(n.key)));
+                let span = (hi.saturating_sub(lo)).max(12) as f32;
+                for k in (lo..=hi).filter(|k| k % 12 == 0) {
+                    let y = row.bottom() - 2.0 - (k - lo) as f32 / span * (row_h - 4.0);
+                    painter.hline(grid.x_range(), y, Stroke::new(1.0, t.track.gamma_multiply(0.35)));
+                }
             }
             let col = rgb(tr.color);
             let audible = p.audible(i);
@@ -1002,8 +1021,20 @@ impl App {
                 if x1 < grid.left() || x0 > grid.right() {
                     continue;
                 }
-                let y = row.bottom() - 1.5 - (n.key.saturating_sub(lo)) as f32 / span * (row_h - 3.0);
-                painter.hline(x0.max(grid.left())..=x1.max(x0 + 1.5), y, Stroke::new(1.5, col));
+                if detail {
+                    // each note at its pitch, as thick as a semitone allows, brighter the harder it's played
+                    let y = row.bottom() - 2.0 - (n.key.saturating_sub(lo)) as f32 / span * (row_h - 4.0);
+                    let th = ((row_h - 4.0) / span).clamp(1.5, 3.0);
+                    let c = col.gamma_multiply(0.45 + 0.55 * n.vel as f32 / 127.0);
+                    painter.rect_filled(
+                        Rect::from_min_max(pos2(x0.max(grid.left()), y - th / 2.0), pos2(x1.max(x0 + 2.0), y + th / 2.0)),
+                        0.5,
+                        c,
+                    );
+                } else {
+                    let y = row.bottom() - 1.5 - (n.key.saturating_sub(lo)) as f32 / span * (row_h - 3.0);
+                    painter.hline(x0.max(grid.left())..=x1.max(x0 + 1.5), y, Stroke::new(1.5, col));
+                }
             }
             if let Some((ti, notes)) = &take
                 && *ti == i
@@ -1016,13 +1047,20 @@ impl App {
         let resp = ui.interact(rect, ui.scope_id().with("arrangement"), Sense::click());
         if resp.clicked()
             && let Some(pp) = resp.interact_pointer_pos()
+            && let Some(k) = rows.iter().position(|r| r.y_range().contains(pp.y))
         {
-            let row_i = ((pp.y - rect.top() - 2.0) / row_h) as usize;
-            if let Some(&i) = shown.get(row_i) {
-                self.sel = i;
-            }
+            self.sel = shown[k];
         }
-        resp.on_hover_text("Every track at a glance: click one to edit it");
+        resp.on_hover_text("Every track at a glance: click one to edit it; drag a name up or down to move the track");
+        // drag a track by its name, up or down, to move it (the track list and mixer follow)
+        for (&i, &row) in shown.iter().zip(&rows) {
+            let name = Rect::from_min_max(row.min, pos2(v.left, row.max.y));
+            let r = ui.interact(name, ui.scope_id().with(("arrangement-drag", i)), Sense::drag()).on_hover_cursor(egui::CursorIcon::Grab);
+            r.dnd_set_drag_payload(crate::panels::TrackDrag(i));
+        }
+        if let Some(from) = dragging {
+            self.drop_track(ui, from, &rows, &shown, true, t);
+        }
         painter.hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, t.divider));
     }
 
@@ -1664,6 +1702,12 @@ fn short(l: Lane) -> String {
         Lane::Ctrl(CtrlKind::Cc(11)) => "Expr".into(),
         Lane::Ctrl(k) => k.label(),
     }
+}
+
+/// The height of the selected track's row in the overview: three times the others', at
+/// least 36 points, so its notes show in more detail.
+fn sel_row_h(row_h: f32) -> f32 {
+    (row_h * 3.0).max(36.0)
 }
 
 #[cfg(test)]

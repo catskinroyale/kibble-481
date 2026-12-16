@@ -1472,3 +1472,30 @@ vinyl dust, a medium hall; loose, behind the beat, phrases rising and resolving 
 - The rest of the checklist (gain staging to -18 dBFS RMS, a mud cut at 200–400 Hz,
   de-essing, sends with pre-delay and filtered returns, group buses with bus compression,
   mono and A/B checks) is outside this change.
+
+## D61 — Mistlight (2026-12-16)
+
+- Asked for: a calm, comforting ambient drone for a gallery of black-and-white, foggy
+  landscape photographs: warm, slowly evolving pads and deep drones under soft bowed
+  textures and faint, distant shimmer; mist at dawn, soft-edged, spacious and quiet, long
+  reverb tails, a faint tape haze; no rhythm, percussion or melody; change over many
+  seconds through filter swells and layers fading; nothing sudden, bright or harsh; 5 to
+  8 minutes, seamless and loop-friendly.
+- `mistlight.rs`, in the Drone group: 48 bpm with nothing on the beat, 80 bars (6:40,
+  `Style::bars`), F major (warm, and major for comfort), soft chords only (open
+  tenths, add2, IVmaj7, minor tenths, a suspended V), eight bars (40 s) each, a power of two so images can change
+  with them in square phrases,, overlapping by
+  a bar and a half. Built from existing sounds (Loam Drone, Still Drone, Amber Pad, Tape
+  Flute Pad, GM Slow Strings and Cello, the Ambient font's Airy Choir, Tape hiss), so no
+  palette change; worn tape at 0.3 and a dark cathedral with a faint shimmer.
+- Changes go through `nebula::envelopes` (no layer moves faster than a full fade in four
+  seconds), expression at most 3 and filter at most 2 a quaver; every note is two bars
+  or longer. Nothing above about 4 kHz to speak of.
+- Loop-friendly: the tonic first and last; the drones and pad at the same resting level
+  at both ends (`REST`); every slow wave a whole number of turns over the piece, so the
+  expression and filters end where they started (a test checks within 10 of 127); and,
+  as choosing a style keeps the piece's sections (it may have no Intro or Fade), every
+  layer also settles to that resting level over the first and last 40 seconds whatever
+  the arrangement (`edge`, finishing 4 s before the end so the smoothing keeps up). The
+  synths' own attack (several seconds) means the very first seconds still swell from
+  silence: the seam is a soft breath, about 7 dB, not a cut.

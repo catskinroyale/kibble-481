@@ -171,6 +171,11 @@ pub enum Style {
     /// electric pianos, a sparkling electric harp, string pad and air, a round bass,
     /// all warbling a little like worn tape.
     Sunreel,
+    /// Calm and comforting, mist at dawn over still, black-and-white landscapes (D61):
+    /// beatless at 48 bpm, F major kept soft; a warm drone and its fifth, a warm pad,
+    /// a breathy haze, soft bowed strings and a cello, faint distant shimmer and worn
+    /// tape, changing over many seconds; six minutes and forty seconds, loop-friendly.
+    Mistlight,
 }
 
 /// The sounds added to the palette for Homeward: the other styles leave them out of
@@ -178,7 +183,7 @@ pub enum Style {
 pub(crate) const HOMEWARD_SOUNDS: [&str; 5] = ["Synth Strings (FreePats)", "Viola", "Clarinet", "French Horn", "Concert Harp (FreePats)"];
 
 impl Style {
-    pub const ALL: [Style; 24] = [
+    pub const ALL: [Style; 25] = [
         Style::Nocturne,
         Style::Pursuit,
         Style::Blackout,
@@ -203,6 +208,7 @@ impl Style {
         Style::QuietHours,
         Style::DeepField,
         Style::Sunreel,
+        Style::Mistlight,
     ];
 
     /// The styles grouped by kind, in the order the Score tab shows them: (name, what
@@ -226,7 +232,7 @@ impl Style {
         (
             "Drone",
             "Built on a drone that never stops: deep, luminous, turning or adrift in space",
-            &[Style::Strata, Style::Lumen, Style::Mantra, Style::DeepField],
+            &[Style::Strata, Style::Lumen, Style::Mantra, Style::DeepField, Style::Mistlight],
         ),
         ("Landscape", "Beatless and warm, outdoors: field sounds, soft pads, keys and a drone", &[Style::Canopy, Style::Tarn]),
         ("Piano & drone", "Beatless and sparse: a single piano line over a drone, little else", &[Style::Glassmere, Style::QuietHours]),
@@ -268,6 +274,7 @@ impl Style {
             Style::Glassmere => "Glassmere",
             Style::QuietHours => "Quiet Hours",
             Style::DeepField => "Deep Field",
+            Style::Mistlight => "Mistlight",
             Style::Sunreel => "Sunreel",
         }
     }
@@ -332,6 +339,9 @@ impl Style {
             Style::DeepField => {
                 "Floating in the dark between stars, quiet, weightless and soothing, a space drone score with no pulse that changes over minutes (ten of them): a deep sub drone with its fifth fading in and out, a breathy hum far down, a dark glassy pad swelling in and dissolving, distant starlight, faint signals far apart, cosmic dust, and now and then a far transmission gliding, in D minor on the root and fifth"
             }
+            Style::Mistlight => {
+                "Calm and comforting, standing in mist at dawn, for still black-and-white photographs of fog: soft-edged, spacious and quiet, with no rhythm and no melody to follow, changing over many seconds through gentle filter swells and layers fading in and out: a deep, warm drone with its fifth breathing in and out, a warm pad holding each chord for forty seconds, a breathy haze above, soft bowed strings and a low cello, faint distant shimmer, long reverb tails and a haze of old tape; six minutes and forty seconds, starting and ending alike so it loops, in F major"
+            }
             Style::Sunreel => {
                 "Bright, golden and uplifting, a late-summer morning drive or a sunlit montage, rich but never crowded: a warm tine electric piano in wide sevenths and ninths over a softer glass piano, a sparkling electric harp now and then, a string pad with air above, a round bass, a soft, dusty, swung half-time brush beat, all warbling gently like worn tape, in E♭ major"
             }
@@ -367,6 +377,7 @@ impl Style {
             Style::Glassmere => 58.0,
             Style::QuietHours => 52.0,
             Style::DeepField => 40.0,
+            Style::Mistlight => 48.0,
             Style::Sunreel => 86.0,
         }
     }
@@ -382,6 +393,7 @@ impl Style {
             Style::Glassmere => Some((5, Mode::Lydian)),
             Style::QuietHours => Some((2, Mode::Aeolian)),
             Style::DeepField => Some((2, Mode::Aeolian)),
+            Style::Mistlight => Some((5, Mode::Major)),
             Style::Sunreel => Some((3, Mode::Major)),
             _ => None,
         }
@@ -413,6 +425,7 @@ impl Style {
     pub fn bars(self) -> Option<u32> {
         match self {
             Style::DeepField => Some(crate::deep_field::BARS),
+            Style::Mistlight => Some(crate::mistlight::BARS),
             _ => None,
         }
     }
@@ -476,6 +489,8 @@ impl Style {
             Style::QuietHours => (18.5, 4),
             // (Deep Field's eight bars a chord, about 48 s)
             Style::DeepField => (48.0, 8),
+            // (Mistlight's eight bars a chord, 40 s)
+            Style::Mistlight => (40.0, 8),
             // (Sunreel's a chord a bar)
             Style::Sunreel => (2.8, 1),
         }
@@ -709,6 +724,7 @@ fn chords(r: &Recipe, p: &Project, chord_ticks: u32, end: u32) -> Vec<Chord> {
         | Style::Glassmere
         | Style::QuietHours
         | Style::DeepField
+        | Style::Mistlight
         | Style::Sunreel => *rng.pick(&ROMANTIC),
     };
     // (Noir's sits a little low, under a voice)
@@ -794,6 +810,7 @@ fn chords(r: &Recipe, p: &Project, chord_ticks: u32, end: u32) -> Vec<Chord> {
             | Style::Glassmere
             | Style::QuietHours
             | Style::DeepField
+            | Style::Mistlight
             | Style::Sunreel => {
                 vec![a, b, c]
             }
@@ -936,6 +953,9 @@ pub fn default_plan_for(r: &Recipe, bpm: f64, meter: (u32, u32), bars: u32) -> V
     if style == Style::DeepField {
         return crate::deep_field::plan(bars);
     }
+    if style == Style::Mistlight {
+        return crate::mistlight::plan(bars);
+    }
     if style == Style::Sunreel {
         return crate::sunreel::plan(bars);
     }
@@ -1041,6 +1061,7 @@ pub fn random_plan(r: &Recipe, bpm: f64, meter: (u32, u32), bars: u32) -> Vec<(P
                     | Style::Glassmere
                     | Style::QuietHours
                     | Style::DeepField
+                    | Style::Mistlight
                     | Style::Sunreel
                     | Style::Vigil
             ) {
@@ -1202,6 +1223,10 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
             ["Golden", "Late", "Summer", "Bright", "Warm", "Open", "Morning", "Slow", "Sunlit", "Honey"],
             ["Drive", "Hours", "Reel", "Window", "Coast", "Fields", "Highway", "Montage", "Light", "Afternoon"],
         ),
+        Style::Mistlight => (
+            ["Grey", "Soft", "Dawn", "Still", "Pale", "Low", "Quiet", "Silver", "Morning", "Hushed"],
+            ["Mist", "Fog", "Haar", "Shore", "Field", "Veil", "Hollow", "Breath", "Lowland", "Light"],
+        ),
         Style::DeepField => (
             ["Deep", "Distant", "Silent", "Far", "Dark", "Slow", "Weightless", "Outer", "Faint", "Long"],
             ["Field", "Signal", "Drift", "Light", "Dust", "Orbit", "Horizon", "Nebula", "Expanse", "Starlight"],
@@ -1256,13 +1281,17 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
     }
 
     // and Canopy, Tarn, Glassmere and Quiet Hours theirs (in Lydian, Dorian, Lydian, minor)
-    if matches!(style, Style::Canopy | Style::Tarn | Style::Glassmere | Style::QuietHours | Style::DeepField | Style::Sunreel) {
+    if matches!(
+        style,
+        Style::Canopy | Style::Tarn | Style::Glassmere | Style::QuietHours | Style::DeepField | Style::Sunreel | Style::Mistlight
+    ) {
         let r = &Recipe { mode: style.mode().unwrap_or(r.mode), ..*r };
         match style {
             Style::Canopy => crate::canopy::write(&mut p, r, &secs, density),
             Style::Glassmere => crate::glassmere::write(&mut p, r, &secs, density),
             Style::QuietHours => crate::quiet_hours::write(&mut p, r, &secs, density),
             Style::DeepField => crate::deep_field::write(&mut p, r, &secs, density),
+            Style::Mistlight => crate::mistlight::write(&mut p, r, &secs, density),
             Style::Sunreel => crate::sunreel::write(&mut p, r, &secs, density),
             _ => crate::tarn::write(&mut p, r, &secs, density),
         }
@@ -1342,6 +1371,7 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         | Style::Glassmere
         | Style::QuietHours
         | Style::DeepField
+        | Style::Mistlight
         | Style::Sunreel => [1.0, 0.0, 0.0],
     };
     fx.space = [Space::Noir, Space::Cathedral, Space::BlackHole][snd.weighted(&halls)];
@@ -1385,6 +1415,7 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         | Style::Glassmere
         | Style::QuietHours
         | Style::DeepField
+        | Style::Mistlight
         | Style::Sunreel => (-4.0, -3.0, 0.0, 0.0),
     };
     let t_brass = add(Role::Brass, brass, Strip { reverb: 0.5, ensemble: true, gain_db: -3.0, ..s });
@@ -1793,6 +1824,7 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         | Style::Glassmere
         | Style::QuietHours
         | Style::DeepField
+        | Style::Mistlight
         | Style::Sunreel => {}
     }
     for c in chords.iter().filter(|c| style == Style::Nocturne && matches!(part_at(c.start), Part::Swell | Part::NightShift)) {
@@ -1916,6 +1948,7 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         | Style::Glassmere
         | Style::QuietHours
         | Style::DeepField
+        | Style::Mistlight
         | Style::Sunreel => {
             vec![&[4.0], &[6.0, 2.0]]
         }
@@ -2349,6 +2382,7 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         | Style::Glassmere
         | Style::QuietHours
         | Style::DeepField
+        | Style::Mistlight
         | Style::Sunreel => {}
     }
     if style == Style::Noir {
@@ -2410,6 +2444,7 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         | Style::Glassmere
         | Style::QuietHours
         | Style::DeepField
+        | Style::Mistlight
         | Style::Sunreel => {}
     }
     if style == Style::Nocturne && density > 0.2 {
@@ -4232,6 +4267,7 @@ mod tests {
                     | Style::Glassmere
                     | Style::QuietHours
                     | Style::DeepField
+                    | Style::Mistlight
                     | Style::Sunreel
             )
         }) {

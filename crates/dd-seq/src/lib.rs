@@ -20,6 +20,7 @@ mod lumen;
 mod mantra;
 pub mod mashup;
 pub mod midi_file;
+mod mistlight;
 mod nebula;
 mod orbit;
 pub mod pachinko;

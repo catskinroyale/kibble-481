@@ -522,46 +522,8 @@ impl App {
             self.sel = i;
         }
         // a track dragged by its grip: show where it will land, and move it there on release
-        if let (Some(from), Some(at)) = (dragging, ui.ctx().pointer_interact_pos()) {
-            let slot = rows.iter().filter(|r| r.center().y < at.y).count();
-            let list = rows.iter().fold(Rect::NOTHING, |a, r| a.union(*r)).expand(12.0);
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-            if list.contains(at) {
-                let y = match (rows.get(slot), rows.last()) {
-                    (Some(r), _) => r.top() - 2.0,
-                    (None, Some(r)) => r.bottom() + 1.0,
-                    (None, None) => list.top(),
-                };
-                ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, ui.scope_id().with("track-drop"))).hline(
-                    list.x_range().shrink(12.0),
-                    y,
-                    Stroke::new(2.0, t.accent),
-                );
-                if ui.input(|i| i.pointer.any_released()) {
-                    egui::DragAndDrop::clear_payload(ui.ctx());
-                    // the row's slot as a place among all the tracks (beds included)
-                    let at = row_ids.get(slot).copied().unwrap_or_else(|| row_ids.last().map_or(0, |l| l + 1));
-                    let to = if at > from { at - 1 } else { at };
-                    if to != from && from < self.doc.project.tracks.len() {
-                        let tracks = &mut self.doc.project.tracks;
-                        let tr = tracks.remove(from);
-                        let name = tr.name.clone();
-                        tracks.insert(to.min(tracks.len()), tr);
-                        let sel = self.sel;
-                        self.sel = if sel == from {
-                            to
-                        } else if from < sel && to >= sel {
-                            sel - 1
-                        } else if from > sel && to <= sel {
-                            sel + 1
-                        } else {
-                            sel
-                        };
-                        self.renaming = None;
-                        self.status = format!("Moved the {name}");
-                    }
-                }
-            }
+        if let Some(from) = dragging {
+            self.drop_track(ui, from, &rows, &row_ids, true, &t);
         }
         if let Some(i) = delete_now {
             action = Some((i, "delete"));
@@ -576,13 +538,16 @@ impl App {
                     tracks.insert(i + 1, c);
                     self.sel = i + 1;
                 }
-                "up" if i > 0 => {
-                    tracks.swap(i, i - 1);
-                    self.sel = i - 1;
+                // past the next track of music, over any beds between
+                "up" => {
+                    if let Some(j) = (0..i).rev().find(|&j| !tracks[j].ambience) {
+                        self.move_track(i, j);
+                    }
                 }
-                "down" if i + 1 < tracks.len() => {
-                    tracks.swap(i, i + 1);
-                    self.sel = i + 1;
+                "down" => {
+                    if let Some(j) = (i + 1..tracks.len()).find(|&j| !tracks[j].ambience) {
+                        self.move_track(i, j);
+                    }
                 }
                 "rename" => {
                     self.sel = i;
@@ -2600,9 +2565,83 @@ impl App {
 }
 
 /// A section being dragged in the Score tab: one of the arrangement's, or a new one.
-/// A track being dragged by its grip, from this place in the list.
+/// A track being dragged to another place (by its grip in the track list, its name in
+/// the mixer or the overview), from this place among the tracks.
 #[derive(Clone, Copy)]
-struct TrackDrag(usize);
+pub(crate) struct TrackDrag(pub(crate) usize);
+
+impl App {
+    /// Move a track to another place among all the tracks (beds included): the track
+    /// list, the overview and the mixer all show them in this order. The selection stays
+    /// on the track it was on.
+    pub(crate) fn move_track(&mut self, from: usize, to: usize) {
+        let tracks = &mut self.doc.project.tracks;
+        if from >= tracks.len() || to >= tracks.len() || from == to {
+            return;
+        }
+        let tr = tracks.remove(from);
+        let name = tr.name.clone();
+        tracks.insert(to, tr);
+        let sel = self.sel;
+        self.sel = if sel == from {
+            to
+        } else if from < sel && to >= sel {
+            sel - 1
+        } else if from > sel && to <= sel {
+            sel + 1
+        } else {
+            sel
+        };
+        self.renaming = None;
+        self.status = format!("Moved the {name}");
+    }
+
+    /// While a track is dragged over a row of tracks (`rows`, showing tracks `row_ids`,
+    /// down the list when `vertical`, else across it): a line where it will land, and on
+    /// release the move.
+    pub(crate) fn drop_track(&mut self, ui: &egui::Ui, from: usize, rows: &[Rect], row_ids: &[usize], vertical: bool, t: &Tokens) {
+        let Some(at) = ui.ctx().pointer_interact_pos() else {
+            return;
+        };
+        let list = rows.iter().fold(Rect::NOTHING, |a, r| a.union(*r)).expand(12.0);
+        if !list.contains(at) {
+            return;
+        }
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        let slot = rows.iter().filter(|r| if vertical { r.center().y < at.y } else { r.center().x < at.x }).count();
+        let edge = match (rows.get(slot), rows.last()) {
+            (Some(r), _) => {
+                if vertical {
+                    r.top() - 2.0
+                } else {
+                    r.left() - 2.0
+                }
+            }
+            (None, Some(r)) => {
+                if vertical {
+                    r.bottom() + 1.0
+                } else {
+                    r.right() + 1.0
+                }
+            }
+            (None, None) => return,
+        };
+        let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("track-drop")));
+        let stroke = Stroke::new(2.0, t.accent);
+        if vertical {
+            painter.hline(list.x_range().shrink(12.0), edge, stroke);
+        } else {
+            painter.vline(edge, list.y_range().shrink(12.0), stroke);
+        }
+        if ui.input(|i| i.pointer.any_released()) {
+            egui::DragAndDrop::clear_payload(ui.ctx());
+            // the slot as a place among all the tracks (beds included)
+            let at = row_ids.get(slot).copied().unwrap_or_else(|| row_ids.last().map_or(0, |l| l + 1));
+            let to = if at > from { at - 1 } else { at };
+            self.move_track(from, to.min(self.doc.project.tracks.len().saturating_sub(1)));
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 enum SectionDrag {

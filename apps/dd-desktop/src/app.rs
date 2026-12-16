@@ -451,6 +451,7 @@ impl App {
                 ("glassmere", dd_seq::compose::Style::Glassmere),
                 ("quiet", dd_seq::compose::Style::QuietHours),
                 ("deepfield", dd_seq::compose::Style::DeepField),
+                ("mistlight", dd_seq::compose::Style::Mistlight),
                 ("sunreel", dd_seq::compose::Style::Sunreel),
             ] {
                 if snap.wants(w)

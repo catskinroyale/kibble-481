@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.15.8 — 2026-12-16
+
+- **Mistlight**, a new style in the Drone group: calm and comforting, like standing in
+  mist at dawn, for still black-and-white photographs of fog. 48 bpm with no rhythm, no
+  percussion and no melody, F major, 6 minutes 40: a warm drone and its fifth, a warm
+  pad holding soft chords for 40 seconds each, a breathy haze, soft bowed strings and a
+  low cello, faint distant shimmer, long reverb tails and a haze of old tape, changing
+  over many seconds through filter swells and layers fading in and out. Loop-friendly:
+  it starts and ends alike, whatever the sections. `--style mistlight` on the command
+  line.
+- **Move tracks from anywhere**: drag a strip by its name in the mixer (left or right),
+  or a track's name in the overview above the roll (up or down), as well as by the grip
+  in the track list. All three always show the same order, so tracks that belong
+  together can sit side by side. Move up / Move down skip over beds of ambience.
+- **The selected track in more detail in the overview**: its row is three times as tall,
+  each note at its pitch, brighter the harder it's played, with a faint line at each C.
+
 ## 0.15.7 — 2026-12-09
 
 - **A compressor on every track**: press **C** at the foot of a mixer strip. It starts

@@ -32,13 +32,15 @@ impl App {
             ui.horizontal_top(|ui| {
                 let sel = self.sel;
                 let mut clicked = None;
+                let dragging = egui::DragAndDrop::payload::<crate::panels::TrackDrag>(ui.ctx()).map(|d| d.0);
+                let (mut strips, mut strip_ids): (Vec<Rect>, Vec<usize>) = (Vec::new(), Vec::new());
                 for (i, tr) in self.doc.project.tracks.iter_mut().enumerate() {
                     // (the beds of ambience have their levels under the tracks)
                     if tr.ambience {
                         continue;
                     }
                     let frame = egui::Frame::new()
-                        .fill(if i == sel { t.hover } else { t.inset })
+                        .fill(if i == sel || dragging == Some(i) { t.hover } else { t.inset })
                         .corner_radius(4.0)
                         .inner_margin(egui::Margin::symmetric(5, 4));
                     // the strip's own click sits under its controls, so M, S and the faders get theirs
@@ -51,7 +53,18 @@ impl App {
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 3.0;
                                     track_lamp(ui, lit[i], c);
-                                    ui.add(egui::Label::new(egui::RichText::new(&tr.name).font(t.semibold(11.5)).color(c)).truncate());
+                                    // the name is the handle to drag the strip left or right
+                                    let name = ui
+                                        .add(
+                                            egui::Label::new(egui::RichText::new(&tr.name).font(t.semibold(11.5)).color(c))
+                                                .truncate()
+                                                .sense(Sense::drag()),
+                                        )
+                                        .on_hover_cursor(egui::CursorIcon::Grab)
+                                        .on_hover_text(
+                                            "Drag the name left or right to move the track (the track list and overview follow)",
+                                        );
+                                    name.dnd_set_drag_payload(crate::panels::TrackDrag(i));
                                 });
                                 ui.add_space(GAP);
                                 // the fader plus the track's bar volume where the music is
@@ -116,9 +129,14 @@ impl App {
                     if r.response.clicked() {
                         clicked = Some(i);
                     }
+                    strips.push(r.response.rect);
+                    strip_ids.push(i);
                 }
                 if let Some(i) = clicked {
                     self.sel = i;
+                }
+                if let Some(from) = dragging {
+                    self.drop_track(ui, from, &strips, &strip_ids, false, &t);
                 }
                 egui::Frame::new().fill(t.inset).corner_radius(4.0).inner_margin(egui::Margin::symmetric(6, 4)).show(ui, |ui| {
                     ui.vertical(|ui| {

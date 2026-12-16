@@ -82,9 +82,9 @@ the rest as before. Set the key and
 mode (minor, Dorian, Phrygian, harmonic minor), the seed (◀ ▶ to step through) and the
 density in the Score tab; the same settings always write the same piece.
 
-There are twenty-two **styles**, in six groups in the Score tab (City noir: Nocturne to
+There are twenty-three **styles**, in six groups in the Score tab (City noir: Nocturne to
 Vigil; Orchestral: Homeward, Return, Chamber, Derelict; Electronic: Nebula, Orbit,
-Cinder, Filmstrip, Sunreel; Drone: Strata, Deep Field; Landscape: Canopy, Tarn; Piano & drone: Glassmere,
+Cinder, Filmstrip, Sunreel; Drone: Strata, Deep Field, Mistlight; Landscape: Canopy, Tarn; Piano & drone: Glassmere,
 Quiet Hours), each playing the same kinds of section its own way, all
 with the built-in synth, kits and bundled SoundFonts (nothing extra to download):
 
@@ -318,6 +318,24 @@ with the built-in synth, kits and bundled SoundFonts (nothing extra to download)
   minutes a far transmission, a tone gliding into its note over half a minute. Every
   drone is one note from first to last; nothing is struck. About -17 LUFS. Its tracks:
   Drone, Depth, Hum, Glass Pad, Starlight, Signals, Dust and Transmission.
+- **Mistlight** (48 bpm with no pulse, F major; choosing it sets 80 bars, six minutes and
+  forty seconds): calm and comforting, for still black-and-white photographs of fog, like
+  standing in mist at dawn wrapped in a warm blanket: soft-edged, spacious and quiet.
+  There is no rhythm, no percussion and no melody to follow; it changes over many seconds,
+  through gentle filter swells and layers fading in and out, and nothing is sudden,
+  bright or harsh. A deep, warm analogue drone on the root (Loam Drone), its filter
+  breathing over a minute or so, and its fifth (Still Drone) fading in and out over it;
+  a warm pad of detuned saws (Amber Pad) holding soft chords (open tenths, added seconds,
+  a suspended dominant, never leaning anywhere) for forty seconds each, dissolving into
+  the next, its filter swelling into the middle of each; a hollow, breathy haze above
+  (Tape Flute Pad) coming and going; soft bowed strings, long overlapping notes on the
+  chord's tones, and in the middle of the piece a low cello; faint, distant shimmer from
+  an airy choir high up and a shimmering cathedral reverb with long tails; and the hiss
+  and wow of old tape over it all. Loop-friendly: it starts and ends on the tonic with
+  only the drones and a little pad, quietly, and every slow swell turns a whole number of
+  times across the piece, so the end flows back into the start. About -15 LUFS. Its
+  tracks: Drone, Fifth, Warm Pad, Haze, Bowed, Cello and Shimmer, with Tape hiss as a bed
+  of ambience.
 - **Sunreel** (86 bpm, E♭ major): bright, golden and uplifting, a late-summer morning
   drive or a slow, sunlit montage; rich and layered but never crowded, hopeful and a
   little nostalgic. A chord a bar (now and then two), sevenths and ninths throughout. A
@@ -526,7 +544,9 @@ Load any other `.sf2` from the Sound tab.
   readout, the fader itself staying where you set it.
 - **Lane** under the roll: velocities, or draw the mod wheel, touch, pitch bend, brightness
   (CC74, the synth's filter) or expression.
-- **Overview** of every track above the roll; **sections** on the strip above the ruler
+- **Overview** of every track above the roll, the selected track's row taller so its
+  notes show in more detail (each at its pitch, brighter the harder it's played, with a
+  faint line at each C); **sections** on the strip above the ruler
   (drag a section's name before or after another to move it, notes and all; drag its end
   to resize it, a bar at a time). In the **Edit** row above the names each section has its
   buttons: **↻** new notes, copy before, copy after, and **×** delete;
@@ -540,7 +560,9 @@ Load any other `.sf2` from the Sound tab.
 - **Tracks**: click anywhere on a track to select it (the selected track is the one a
   keyboard plays and Record records onto); double-click its name (or Rename in
   its right-click menu) to rename it. Drag a track by its ≡ grip to move it up or down
-  the list; its **×** deletes it (⌘Z brings it back; the last track stays). **+ Add** adds a track of any role, with its sound
+  the list, or by its name in the overview (up or down) or the mixer (left or right), to
+  put tracks that belong together side by side: the track list, overview and mixer always
+  show the tracks in the same order; its **×** deletes it (⌘Z brings it back; the last track stays). **+ Add** adds a track of any role, with its sound
   and the notes the piece's style writes for that role (a second track of a role plays a
   line of its own). A role the style doesn't write, or any role in a piece that wasn't
   composed, still comes with notes: a part for the role written over the chords the piece
@@ -715,13 +737,13 @@ the `.kibble` in the app to hear and edit it (File › Open…), or render it be
 
 - `--style` takes nocturne, pursuit, blackout, momento, noir, overcity, derelict,
   homeward, return, chamber, orbit, nebula, vigil, cinder, filmstrip, strata, canopy,
-  tarn, glassmere, quiet-hours, deep-field or sunreel (Nocturne if left out).
+  tarn, glassmere, quiet-hours, deep-field, sunreel or mistlight (Nocturne if left out).
 - `--seed` picks the notes: the same seed, style, key, tempo and length always write the
   same piece. Leave it out for a new one each time.
 - `--bpm` and `--bars` set the tempo and length (the style's own tempo, and 24 bars, if
-  left out; Deep Field's own ten minutes).
+  left out; Deep Field's own ten minutes, Mistlight's six minutes forty).
 - `--key` sets the tonic, 0 to 11 from C: 0 C, 2 D, 4 E, 5 F, 7 G, 9 A. Styles with a key
-  of their own (Return, Orbit, Canopy, Tarn, Glassmere, Quiet Hours, Deep Field, Sunreel) set it
+  of their own (Return, Orbit, Canopy, Tarn, Glassmere, Quiet Hours, Deep Field, Sunreel, Mistlight) set it
   first; `--key` after that moves it.
 - `--with` mashes one or two more styles up under the first (see Mashups):
 
