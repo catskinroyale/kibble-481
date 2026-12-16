@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.9 — 2026-12-16
+
+- **Beds of ambience fade out with the music**: rain, hiss, crickets and the rest sink
+  away over the last two bars (6 to 15 seconds) and their reverb rings out with the
+  instruments', instead of holding full level to the last beat and stopping.
+
 ## 0.15.8 — 2026-12-16
 
 - **Mistlight**, a new style in the Drone group: calm and comforting, like standing in

@@ -89,6 +89,12 @@ fn chases(source: &Source, key: u8) -> bool {
     }
 }
 
+/// How long a bed of ambience takes to fade out at the end of the music: two bars, but
+/// at least 6 and at most 15 seconds, and never more than a quarter of the piece.
+pub fn bed_fade_secs(p: &Project) -> f64 {
+    (2.0 * p.bar_secs()).clamp(6.0, 15.0).min(p.music_secs() / 4.0)
+}
+
 impl Timeline {
     pub fn from_project(p: &Project) -> Timeline {
         let mut events = Vec::new();
@@ -157,7 +163,22 @@ impl Timeline {
                 ls.iter().map(|l| (l.bar as f64 * bar_secs, level_gain(level_at(&ls, l.bar as f64)))).collect()
             })
             .collect();
-        Timeline { events, spans, music, duration: music + TAIL_SECS, levels }
+        let mut tl = Timeline { events, spans, music, duration: music + TAIL_SECS, levels };
+        // a bed of ambience sinks away with the music rather than stopping on its last
+        // beat: its level falls to nothing over the closing seconds, sends and all, so
+        // what it left in the reverb rings out with the instruments' tails
+        let fade = bed_fade_secs(p);
+        for (ti, t) in p.tracks.iter().enumerate() {
+            if t.ambience && fade > 0.0 {
+                let from = music - fade;
+                let at = tl.level(ti, from);
+                let pts = &mut tl.levels[ti];
+                pts.retain(|q| q.0 < from);
+                pts.push((from, at));
+                pts.push((music, 0.0));
+            }
+        }
+        tl
     }
 
     /// A track's bar-level gain at `t` seconds (1 without any).

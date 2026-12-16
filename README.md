@@ -452,7 +452,9 @@ its level lit along the top and discreet marks at -40, -18, 0 and +6 dB, in the 
 green, amber and red (the far left is silent), and a × to take it away. Click a rain's
 name to choose which of the nine. **+ Add** puts any of them under the
 music. Every bed runs the whole piece, from the first beat to the last bar, and follows it
-as it is made longer or shorter, so none stops early; how loud each is, and whether it
+as it is made longer or shorter, so none stops early. At the end each bed fades out with
+the music, over its last two bars (between 6 and 15 seconds), so what it left in the reverb
+dies away with the instruments' tails rather than stopping on the last beat. How loud each is, and whether it
 plays, is yours to set (thunder claps before the sections). The clock ticks on every beat
 at the piece's tempo: **Tick tock** a tick and then a lower, softer tock, **Tick tick**
 every beat the same tick. Each

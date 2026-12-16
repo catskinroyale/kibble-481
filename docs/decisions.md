@@ -1499,3 +1499,15 @@ vinyl dust, a medium hall; loose, behind the beat, phrases rising and resolving 
   the arrangement (`edge`, finishing 4 s before the end so the smoothing keeps up). The
   synths' own attack (several seconds) means the very first seconds still swell from
   silence: the seam is a soft breath, about 7 dB, not a cut.
+
+## D62 — Beds fade out with the music (2026-12-16)
+
+Beds of ambience held their full level to the last beat and stopped there with a short
+release, while the instruments sank away through the Fade and rang on in the reverb.
+Now the timeline gives every bed a fade to nothing over the closing seconds of the music
+(`timeline::bed_fade_secs`: two bars, 6 to 15 seconds, at most a quarter of the piece),
+on top of any bar levels the listener set. It lives in the timeline rather than in the
+track's bar levels, so it applies to every piece, old ones included, stays right when the
+piece grows or shrinks, and can't be undone by accident in the levels lane. Bar levels
+scale a track's sends too, so the reverb the bed fed dies away with the instruments'.
+

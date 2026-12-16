@@ -384,3 +384,41 @@ fn a_tracks_compressor_evens_it_out() {
     assert_eq!(back.tracks[lead].strip.comp, p.tracks[lead].strip.comp);
     assert!(!serde_json::to_string(&rain_on_neon()).unwrap().contains("\"comp\""));
 }
+
+/// A bed of ambience fades out with the music (its sends with it, so the reverb's tail
+/// dies away with the instruments') rather than stopping on the last beat.
+#[test]
+fn beds_fade_out_with_the_music() {
+    use crate::timeline::{Timeline, bed_fade_secs};
+    let mut p = rain_on_neon();
+    let hiss = crate::ambience::BEDS.iter().find(|b| b.key == dd_dsp::kit::fx::TAPE_HISS).unwrap();
+    let i = crate::ambience::add(&mut p, hiss, None);
+    // a bar level the listener set before the closing seconds is kept up to the fade
+    p.tracks[i].levels = vec![crate::project::Level { bar: 0, value: 80 }];
+    let tl = Timeline::from_project(&p);
+    let (music, fade) = (tl.music, bed_fade_secs(&p));
+    assert!((6.0..=15.0).contains(&fade), "{fade}");
+    let full = crate::project::level_gain(80.0);
+    assert!((tl.level(i, music - fade - 1.0) - full).abs() < 1e-4);
+    assert!((tl.level(i, music - fade) - full).abs() < 1e-4);
+    let mid = tl.level(i, music - fade / 2.0);
+    assert!(mid > 0.1 * full && mid < 0.5 * full, "{mid}");
+    assert_eq!(tl.level(i, music), 0.0);
+    assert_eq!(tl.level(i, music + 3.0), 0.0);
+    // the instruments are left as they were
+    let lead = p.tracks.iter().position(|t| !t.ambience).unwrap();
+    assert_eq!(tl.level(lead, music - 1.0), 1.0);
+    // heard: the bed's last seconds are far quieter than before its fade
+    let (fonts, sr) = (FontBank::default(), 24_000);
+    let mut solo = p.clone();
+    for (k, t) in solo.tracks.iter_mut().enumerate() {
+        t.strip.mute = k != i;
+    }
+    let (l, _) = render_buffers(&solo, &fonts, sr, Some(music + 1.0));
+    let rms = |a: f64, b: f64| {
+        let s = &l[(a * sr as f64) as usize..(b * sr as f64) as usize];
+        (s.iter().map(|x| x * x).sum::<f32>() / s.len() as f32).sqrt()
+    };
+    let (before, last) = (rms(music - fade - 3.0, music - fade), rms(music - 1.0, music));
+    assert!(last < before * 0.1, "{before} → {last}");
+}
