@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.16.0 — 2026-12-17
+
+- **A new logo**: the app's icon is now **KIBBLE 481** in neon, set in the app's own
+  wordmark face over a rainy night sky, in place of the old "DD". On macOS and Windows.
+- **`.kibble` files have their own icon**, a dark page with its corner folded and the
+  logo on it, in the Finder and in Explorer. **Double-clicking one opens it** in
+  Kibble-481 (on Windows, the app registers the file type for you the first time it
+  runs, for your account only).
+- **Haar**, a new style in the Drone group and Mistlight's variation: the cold sea fog
+  that rolls in off the coast at dawn. Beatless and calm like Mistlight, in E♭ Lydian
+  at 44 bpm, seven minutes and a quarter, loop-friendly. A deep drone with a choir on
+  its fifth, a grey pad, a breath of voices, violas bowing low, a French horn far off
+  across the water, faint dark glass, a sea breeze and the hiss of old tape.
+  `--style haar` on the command line.
+- **Export for Final Cut Pro as well as DaVinci Resolve**: the gallery's export is now
+  **Export**, with a **Final Cut Pro…** and a **DaVinci Resolve…** button (and both in
+  the Export menu). Final Cut's timeline carries a marker at each image change and uses
+  its own cross dissolve (File › Import › XML). Resolve's keeps its EDL of markers.
+  `kibble-481-cli finalcut` beside `resolve`.
+- **Timelines Final Cut Pro accepts**: each photo and the soundtrack are now named the
+  way FCPXML 1.9 requires. Final Cut checks this and would have refused the old files.
+  Both editors' timelines now validate against Apple's DTD.
+- **A .kibble saved with every export**: exporting a video (any size) or the gallery
+  for an editor saves the piece beside it, so you can always open exactly what made it.
+- **File › New from Rain on Neon is gone**: it was the first, hand-written score from
+  before the composer. **New, Empty** stays.
+- Beds of ambience fade out with the music (from 0.15.9).
+
 ## 0.15.9 — 2026-12-16
 
 - **Beds of ambience fade out with the music**: rain, hiss, crickets and the rest sink

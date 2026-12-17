@@ -10,6 +10,7 @@ mod live;
 #[cfg(target_os = "macos")]
 mod menu;
 mod mixer_ui;
+mod opened;
 mod panels;
 mod prefs;
 mod reorder;
@@ -20,19 +21,24 @@ mod theme;
 mod update;
 mod widgets;
 
+/// The window's icon (the Dock and taskbar use the bundle's and the .exe's).
+#[cfg(not(windows))]
+const WINDOW_ICON: &[u8] = include_bytes!("../../../packaging/macos/icon_1024.png");
+#[cfg(windows)]
+const WINDOW_ICON: &[u8] = include_bytes!("../../../packaging/windows/icon_1024.png");
+
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title(theme::APP_NAME)
             .with_inner_size([1440.0, 900.0])
             .with_min_inner_size([1100.0, 680.0])
-            .with_icon(
-                eframe::icon_data::from_png_bytes(include_bytes!("../../../packaging/macos/icon_1024.png")).expect("valid icon png"),
-            ),
+            .with_icon(eframe::icon_data::from_png_bytes(WINDOW_ICON).expect("valid icon png")),
         ..Default::default()
     };
     let name = if std::env::var_os("KIBBLE_SCREENSHOT").is_some() { "Kibble-481 (screenshot)" } else { "Kibble-481" };
     carry_over_settings(name);
+    opened::listen();
     eframe::run_native(name, options, Box::new(|cc| Ok(Box::new(app::App::new(cc)))))
 }
 

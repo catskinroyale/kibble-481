@@ -1097,6 +1097,8 @@ mod tests {
                     | Style::Tarn
                     | Style::Glassmere
                     | Style::QuietHours
+                    // (its far horn written for it, new with it: no older recipe changes)
+                    | Style::Haar
             )
         }) {
             for seed in 0..20 {

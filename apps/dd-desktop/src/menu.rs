@@ -21,8 +21,8 @@ pub enum Action {
     Guide,
     /// New notes and, if true, new sections.
     NewPiece(bool),
-    /// From Rain on Neon if true, else empty.
-    NewDoc(bool),
+    /// A new, empty piece.
+    NewEmpty,
     Open,
     /// The nth recent file.
     OpenRecent(usize),
@@ -33,6 +33,7 @@ pub enum Action {
     ExportMidi,
     ExportWav,
     ExportStems,
+    ExportFinalCut,
     ExportResolve,
     ExportVideo(VideoSize),
 }
@@ -44,8 +45,7 @@ const ITEMS: [(&str, Action); 18] = [
     ("guide", Action::Guide),
     ("new-piece", Action::NewPiece(true)),
     ("new-notes", Action::NewPiece(false)),
-    ("new-demo", Action::NewDoc(true)),
-    ("new-empty", Action::NewDoc(false)),
+    ("new-empty", Action::NewEmpty),
     ("open", Action::Open),
     ("add-midi", Action::AddMidi),
     ("photos", Action::Photos),
@@ -54,6 +54,7 @@ const ITEMS: [(&str, Action); 18] = [
     ("export-midi", Action::ExportMidi),
     ("export-wav", Action::ExportWav),
     ("export-stems", Action::ExportStems),
+    ("export-fcp", Action::ExportFinalCut),
     ("export-resolve", Action::ExportResolve),
     ("export-video-hd", Action::ExportVideo(VideoSize::Hd)),
     ("export-video-preview", Action::ExportVideo(VideoSize::Preview)),
@@ -113,6 +114,7 @@ impl MacMenu {
                 &item("export-wav", "Soundtrack (WAV)…", None),
                 &item("export-stems", "Stems (WAV per Track)…", None),
                 &PredefinedMenuItem::separator(),
+                &item("export-fcp", "Gallery for Final Cut Pro…", None),
                 &item("export-resolve", "Gallery for DaVinci Resolve…", None),
                 &item("export-video-hd", &format!("Gallery as {} Video…", VideoSize::Hd.label()), None),
                 &item("export-video-4k", &format!("Gallery as {} Video…", VideoSize::Uhd.label()), None),
@@ -126,7 +128,6 @@ impl MacMenu {
             &[
                 &item("new-piece", "New Composed Piece", None),
                 &item("new-notes", "New Notes, Same Sections", None),
-                &item("new-demo", "New from Rain on Neon", None),
                 &item("new-empty", "New, Empty", None),
                 &PredefinedMenuItem::separator(),
                 &item("open", "Open…", Some((cmd, Code::KeyO))),

@@ -1511,3 +1511,82 @@ track's bar levels, so it applies to every piece, old ones included, stays right
 piece grows or shrinks, and can't be undone by accident in the levels lane. Bar levels
 scale a track's sends too, so the reverb the bed fed dies away with the instruments'.
 
+
+## D63 — Haar, Mistlight's variation (2026-12-17)
+
+Asked for "another variation of Mistlight", kept to the same brief: calm, beatless,
+no melody, change over many seconds, loop-friendly, 5 to 8 minutes.
+
+- Named for the sea fog of the North Sea coast: the same mist at dawn, by the water.
+- E♭ Lydian at 44 bpm, 80 bars (7:16). Lydian's raised fourth, heard in the major
+  chord on the second, gives a pale, open light where Mistlight's F major is warm.
+- The chords are the same kinds: open and minor tenths, an add-two, the dominant with
+  its second.
+- The same writer, not a copy. `mistlight.rs` describes each variation as a `Mist`:
+  - its chords and the register of each layer;
+  - its instruments and its space.
+
+  Mistlight is unchanged note for note: its random streams keep their names. Haar's
+  are its own.
+- Haar's instruments:
+  - Basalt Drone, with Choir Drone on the fifth;
+  - Ashen Pad and Breath Choir;
+  - GM Slow Strings, voiced as violas;
+  - a GM French Horn far off: high cut 1.6 kHz, 0.9 reverb, playing only where the
+    cello would;
+  - Dark Glass Pad;
+  - beds of tape hiss and a sea breeze.
+- The cathedral is larger and darker than Mistlight's, with its shimmer a fifth up.
+  About -16 LUFS, peaks -0.5 dBFS.
+- The French Horn is one of Homeward's reserved sounds (D24). Haar names it itself and
+  is new, so no older recipe changes; the reservation test exempts it.
+
+## D64 — Gallery export for Final Cut Pro or Resolve; a .kibble with every export (2026-12-17)
+
+- The gallery export was "for DaVinci Resolve", but its timeline is Final Cut Pro XML.
+  It is now **Export** with two choices, **Final Cut Pro** and **DaVinci Resolve**,
+  which write the same timeline (`resolve::Editor`).
+  - Final Cut gets a marker at each image change inside the timeline (on the
+    soundtrack clip) and its own Cross Dissolve effect by uid. It can't read the EDL.
+  - Resolve keeps the EDL of markers it reads best.
+  - CLI: `finalcut` beside `resolve`.
+- Checking against Apple's FCPXML 1.9 DTD showed that the timeline named its files
+  with a `src` on each asset. 1.9 wants a `<media-rep>`, and Final Cut validates.
+  - Both editors now get `<media-rep kind="original-media">`: Resolve writes it so
+    itself.
+  - All six transitions validate for both editors.
+- Every gallery export and every video export saves the piece beside what it wrote, as
+  `<name>.kibble`, so what made a video can always be opened again.
+- **File › New from Rain on Neon** is gone. It was the first, hand-written score, from
+  before the composer, and new pieces open composed. `kibble-481-cli demo` still writes
+  it, and the tests still use it.
+
+## D65 — A logo, the .kibble document icon, and opening from the Finder (2026-12-17)
+
+- The app icon still showed DDream's "DD". It is now type: **KIBBLE** in neon cyan
+  over a large magenta **481**, with a neon rule between.
+  - Set in Michroma, the app's own wordmark face (OFL).
+  - Over the night-and-violet sky with rain the old icon had.
+  - macOS gets the rounded square inset on Apple's grid; Windows a near full-bleed
+    square.
+- `.kibble` (and `.ddream`) files have a document icon: a dark page with its corner
+  folded, the logo small and `.KIBBLE` on a band at the foot.
+- How the icons are made:
+  - drawn by `tools/make_icons.swift` (CoreGraphics);
+  - `tools/make_icons.sh` makes the Windows `.ico` files;
+  - the PNGs and `.ico` files are committed under `packaging/`.
+- macOS:
+  - The bundle declares the type: `com.local.kibble481.project`, with
+    `CFBundleDocumentTypes` and `UTExportedTypeDeclarations`.
+  - A double-clicked file arrives as an "open documents" Apple event, which neither
+    winit nor eframe passes on.
+  - `opened.rs` installs a handler when the app will finish launching (AppKit replaces
+    any installed earlier). Tested with the bundled app, both for a cold start and for
+    one already running.
+- Windows:
+  - The `.exe` embeds both icons (`winresource` in `build.rs`; the document's as
+    resource 2).
+  - With no installer, the app registers the type under HKEY_CURRENT_USER when it
+    starts from a new place, then tells Explorer. No administrator is needed.
+  - The file then arrives as the first argument.
+  - Not yet tried on a Windows machine.

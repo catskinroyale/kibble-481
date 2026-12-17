@@ -1,10 +1,11 @@
 // Copied from Ambient MIDI Generator (src/resolve.rs, MIT). Changed: the soundtrack's rate is
 // `dd_seq::render::EXPORT_RATE` (48 kHz) rather than 44.1 kHz.
-//! Handing a slideshow to a video editor such as DaVinci Resolve: the
+//! Handing a slideshow to a video editor, Final Cut Pro or DaVinci Resolve: the
 //! photos in a folder, a timeline with each photo at its change and a cross
-//! dissolve between them over the soundtrack (FCPXML, which Resolve imports
-//! with File › Import › Timeline), and the image changes as timeline markers
-//! (an EDL, for Timelines › Import › Timeline Markers from EDL).
+//! dissolve between them over the soundtrack (FCPXML, which Final Cut imports with
+//! File › Import › XML and Resolve with File › Import › Timeline), and the image
+//! changes as markers: in the timeline for Final Cut, and as an EDL for Resolve
+//! (Timelines › Import › Timeline Markers from EDL).
 
 use std::path::{Path, PathBuf};
 
@@ -129,7 +130,51 @@ pub fn image_size(path: &Path) -> Option<(u32, u32)> {
     None
 }
 
-/// A timeline for Final Cut Pro XML 1.9, which DaVinci Resolve imports: the
+/// The video editor a timeline is written for. Both read the same FCPXML; Final Cut
+/// gets its image changes as markers in the timeline and its dissolves by its own
+/// effect, Resolve the markers as an EDL beside it (as it reads them best).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Editor {
+    FinalCut,
+    Resolve,
+}
+
+impl Editor {
+    pub const ALL: [Editor; 2] = [Editor::FinalCut, Editor::Resolve];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Editor::FinalCut => "Final Cut Pro",
+            Editor::Resolve => "DaVinci Resolve",
+        }
+    }
+
+    /// What its export holds, and how to open it.
+    pub fn help(self) -> &'static str {
+        match self {
+            Editor::FinalCut => {
+                "The soundtrack, an FCPXML timeline of your photos with a marker at each change, and a cue list. In Final Cut Pro: File › Import › XML"
+            }
+            Editor::Resolve => {
+                "The soundtrack, an FCPXML timeline of your photos, EDL markers and a cue list. In Resolve: File › Import › Timeline"
+            }
+        }
+    }
+}
+
+/// Final Cut's own cross dissolve.
+const FCP_DISSOLVE: &str = "FxPlug:4731E73A-8DAC-4113-9A30-AE85B1761265";
+
+/// The image changes, named, in seconds: each image's start and the outro.
+fn changes(plan: &Plan) -> Vec<(String, f64)> {
+    plan.starts()
+        .enumerate()
+        .map(|(i, t)| (format!("Image {}", i + 1), t))
+        .chain((plan.images > 0).then(|| ("Outro".to_string(), plan.end)))
+        .collect()
+}
+
+/// A timeline in Final Cut Pro XML 1.9, for Final Cut Pro or DaVinci Resolve: the
 /// photos on the video track at their changes, the soundtrack beneath, at the gallery's
 /// frames a second in 1080p, and between the photos, as its transition asks: a cross
 /// dissolve centred on each change; a fade to black and up again (each photo ends
@@ -137,7 +182,11 @@ pub fn image_size(path: &Path) -> Option<(u32, u32)> {
 /// it, so the change still centres on the beat); a cut; or every photo fading up from
 /// black and/or out to it (a dissolve to or from a black gap at its start or end). The
 /// photos sit as `shots::shots` places them, so the timeline matches the video.
-pub fn fcpxml(plan: &Plan, photos: &[PathBuf], audio: &Path, audio_secs: f64, gallery: &Slideshow, title: &str) -> String {
+///
+/// For Final Cut, the soundtrack carries a marker at each image change, and the
+/// dissolves name its own effect.
+pub fn fcpxml(plan: &Plan, photos: &[PathBuf], audio: &Path, audio_secs: f64, gallery: &Slideshow, title: &str, editor: Editor) -> String {
+    let fcp = editor == Editor::FinalCut;
     let fps = gallery.fps.max(1);
     let audio_frames = (audio_secs * fps as f64).floor() as u64;
     let clips = shots(plan, photos.len(), gallery, fps, audio_frames);
@@ -171,18 +220,21 @@ pub fn fcpxml(plan: &Plan, photos: &[PathBuf], audio: &Path, audio_secs: f64, ga
     for (j, c) in clips.iter().enumerate() {
         let p = &photos[c.photo];
         out += &format!(
-            "    <asset id=\"p{j}\" name=\"{}\" src=\"{}\" start=\"0s\" duration=\"0s\" hasVideo=\"1\" format=\"f{}\" videoSources=\"1\"/>\n",
+            "    <asset id=\"p{j}\" name=\"{}\" start=\"0s\" duration=\"0s\" hasVideo=\"1\" format=\"f{}\" videoSources=\"1\">\n      <media-rep kind=\"original-media\" src=\"{}\"/>\n    </asset>\n",
             xml(&file_name(p)),
-            xml(&file_url(p)),
-            format_of[j]
+            format_of[j],
+            xml(&file_url(p))
         );
     }
+    if fcp {
+        out += &format!("    <effect id=\"e1\" name=\"Cross Dissolve\" uid=\"{FCP_DISSOLVE}\"/>\n");
+    }
     out += &format!(
-        "    <asset id=\"a1\" name=\"{}\" src=\"{}\" start=\"0s\" duration=\"{}\" hasAudio=\"1\" audioSources=\"1\" audioChannels=\"2\" audioRate=\"{}\"/>\n",
+        "    <asset id=\"a1\" name=\"{}\" start=\"0s\" duration=\"{}\" hasAudio=\"1\" audioSources=\"1\" audioChannels=\"2\" audioRate=\"{}\">\n      <media-rep kind=\"original-media\" src=\"{}\"/>\n    </asset>\n",
         xml(&file_name(audio)),
-        xml(&file_url(audio)),
         t(audio_frames),
-        dd_seq::render::EXPORT_RATE
+        dd_seq::render::EXPORT_RATE,
+        xml(&file_url(audio))
     );
     out += "  </resources>\n  <library>\n";
     out += &format!("    <event name=\"{}\">\n      <project name=\"{}\">\n", xml(title), xml(title));
@@ -191,12 +243,24 @@ pub fn fcpxml(plan: &Plan, photos: &[PathBuf], audio: &Path, audio_secs: f64, ga
         t(audio_frames)
     );
     // offset in the time of the clip it hangs from
+    // (for Final Cut, with a marker a frame long at each image change)
+    let marks: String = if fcp {
+        changes(plan)
+            .iter()
+            .map(|(name, secs)| (name, (secs * fps as f64).round() as u64))
+            .filter(|(_, f)| *f < audio_frames)
+            .map(|(name, f)| format!("                <marker start=\"{}\" duration=\"1/{fps}s\" value=\"{}\"/>\n", t(f), xml(name)))
+            .collect()
+    } else {
+        String::new()
+    };
     let music = |offset: &str| {
-        format!(
-            "              <asset-clip ref=\"a1\" lane=\"-1\" offset=\"{offset}\" name=\"{}\" start=\"0s\" duration=\"{}\" audioRole=\"music\"/>\n",
+        let head = format!(
+            "              <asset-clip ref=\"a1\" lane=\"-1\" offset=\"{offset}\" name=\"{}\" start=\"0s\" duration=\"{}\" audioRole=\"music\"",
             xml(&file_name(audio)),
             t(audio_frames)
-        )
+        );
+        if marks.is_empty() { format!("{head}/>\n") } else { format!("{head}>\n{marks}              </asset-clip>\n") }
     };
     // the soundtrack hangs from the first thing on the timeline: the intro's
     // gap, or the first photo
@@ -214,7 +278,13 @@ pub fn fcpxml(plan: &Plan, photos: &[PathBuf], audio: &Path, audio_secs: f64, ga
         }
     };
     let dissolve = |out: &mut String, at: u64, len: u64| {
-        *out += &format!("            <transition name=\"Cross Dissolve\" offset=\"{}\" duration=\"{}\"/>\n", t(at - len / 2), t(len));
+        let (a, d) = (t(at - len / 2), t(len));
+        if fcp {
+            *out += &format!("            <transition name=\"Cross Dissolve\" offset=\"{a}\" duration=\"{d}\">\n");
+            *out += "              <filter-video ref=\"e1\" name=\"Cross Dissolve\"/>\n            </transition>\n";
+        } else {
+            *out += &format!("            <transition name=\"Cross Dissolve\" offset=\"{a}\" duration=\"{d}\"/>\n");
+        }
     };
     let mut cursor = 0;
     for (j, c) in clips.iter().enumerate() {
@@ -267,12 +337,7 @@ pub fn marker_edl(plan: &Plan, fps: u32, title: &str) -> String {
         format!("{:02}:{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60, f % fps as u64)
     };
     let mut out = format!("TITLE: {title}\nFCM: NON-DROP FRAME\n\n");
-    let changes: Vec<(String, f64)> = plan
-        .starts()
-        .enumerate()
-        .map(|(i, t)| (format!("Image {}", i + 1), t))
-        .chain((plan.images > 0).then(|| ("Outro".to_string(), plan.end)))
-        .collect();
+    let changes = changes(plan);
     for (n, (name, secs)) in changes.iter().enumerate() {
         let f = (secs * fps as f64).round() as u64;
         out += &format!(
@@ -337,7 +402,15 @@ mod tests {
     fn timeline_places_each_photo() {
         let p = plan();
         let photos: Vec<PathBuf> = (1..=p.images).map(|i| PathBuf::from(format!("/photos/my trip & co/{i}.jpg"))).collect();
-        let x = fcpxml(&p, &photos, Path::new("/music/track.wav"), p.audio(), &gallery(2.0, Transition::Crossfade, 25), "Trip");
+        let x = fcpxml(
+            &p,
+            &photos,
+            Path::new("/music/track.wav"),
+            p.audio(),
+            &gallery(2.0, Transition::Crossfade, 25),
+            "Trip",
+            Editor::Resolve,
+        );
         assert_eq!(x.matches("<video ").count(), p.images as usize);
         assert_eq!(x.matches("<transition ").count(), p.images as usize - 1);
         assert_eq!(x.matches("<asset-clip ").count(), 1);
@@ -351,12 +424,41 @@ mod tests {
         assert!(x.contains(&format!("duration=\"{}/25s\" audioRole=\"music\"", (p.audio() * 25.0).floor() as u64)));
     }
 
+    /// For Final Cut: the same timeline, with a marker at each image change on the
+    /// soundtrack and the dissolves by Final Cut's own effect; well-formed XML.
+    #[test]
+    fn final_cut_gets_markers_and_its_dissolve() {
+        let p = plan();
+        let photos: Vec<PathBuf> = (1..=p.images).map(|i| PathBuf::from(format!("/photos/{i}.jpg"))).collect();
+        let g = gallery(2.0, Transition::Crossfade, 25);
+        let x = fcpxml(&p, &photos, Path::new("/music/track.wav"), p.audio(), &g, "Trip", Editor::FinalCut);
+        let r = fcpxml(&p, &photos, Path::new("/music/track.wav"), p.audio(), &g, "Trip", Editor::Resolve);
+        assert_eq!(x.matches("<video ").count(), r.matches("<video ").count());
+        assert_eq!(x.matches("<transition ").count(), p.images as usize - 1);
+        assert_eq!(x.matches("<filter-video ref=\"e1\"").count(), p.images as usize - 1);
+        assert!(x.contains(&format!("<effect id=\"e1\" name=\"Cross Dissolve\" uid=\"{FCP_DISSOLVE}\"/>")));
+        // a marker at each image (and the outro, inside the soundtrack)
+        assert_eq!(x.matches("<marker ").count(), p.images as usize + 1);
+        assert!(x.contains("<marker start=\"200/25s\" duration=\"1/25s\" value=\"Image 1\"/>"));
+        assert!(!r.contains("<marker ") && !r.contains("<effect "));
+        // FCPXML 1.9 names each file in a media-rep (Final Cut refuses a src on the asset)
+        for x in [&x, &r] {
+            assert!(!x.contains("<asset id=\"a1\" name=\"track.wav\" src="));
+            assert_eq!(x.matches("<media-rep kind=\"original-media\"").count(), x.matches("<asset ").count());
+        }
+        // every element that opens on a line of its own closes
+        for tag in ["asset-clip", "transition", "video", "gap"] {
+            let open = x.lines().filter(|l| l.trim_start().starts_with(&format!("<{tag} ")) && !l.ends_with("/>")).count();
+            assert_eq!(open, x.matches(&format!("</{tag}>")).count(), "{tag}");
+        }
+    }
+
     #[test]
     fn soundtrack_without_an_intro() {
         let s = Slideshow { hold: 8.0, by_chords: false, intro_bars: 0, ..Slideshow::default() };
         let p = Plan::for_track(&s, Grid::new(60.0, (4, 4)), 60.0);
         let photos: Vec<PathBuf> = (1..=p.images).map(|i| PathBuf::from(format!("/{i}.jpg"))).collect();
-        let x = fcpxml(&p, &photos, Path::new("/t.wav"), p.audio(), &gallery(1.0, Transition::Crossfade, 25), "T");
+        let x = fcpxml(&p, &photos, Path::new("/t.wav"), p.audio(), &gallery(1.0, Transition::Crossfade, 25), "T", Editor::Resolve);
         assert!(!x.contains("<gap name=\"Gap\" offset=\"0s\""));
         // hung from the first photo, an hour into its picture
         assert!(x.contains("<asset-clip ref=\"a1\" lane=\"-1\" offset=\"90000/25s\""));
@@ -366,7 +468,7 @@ mod tests {
     fn fewer_photos_than_images() {
         let p = plan();
         let photos = vec![PathBuf::from("/a.jpg"), PathBuf::from("/b.jpg")];
-        let x = fcpxml(&p, &photos, Path::new("/t.wav"), p.audio(), &gallery(1.0, Transition::Crossfade, 30), "T");
+        let x = fcpxml(&p, &photos, Path::new("/t.wav"), p.audio(), &gallery(1.0, Transition::Crossfade, 30), "T", Editor::Resolve);
         assert_eq!(x.matches("<video ").count(), 2);
     }
 
@@ -376,7 +478,7 @@ mod tests {
         let photos: Vec<PathBuf> = (1..=p.images).map(|i| PathBuf::from(format!("/{i}.jpg"))).collect();
         let n = p.images as usize;
         // to black: each change a dissolve out to a black gap and one in from it
-        let x = fcpxml(&p, &photos, Path::new("/t.wav"), p.audio(), &gallery(2.0, Transition::FadeToBlack, 25), "T");
+        let x = fcpxml(&p, &photos, Path::new("/t.wav"), p.audio(), &gallery(2.0, Transition::FadeToBlack, 25), "T", Editor::Resolve);
         assert_eq!(x.matches("<transition ").count(), 2 * (n - 1));
         // the intro, the black at each change, and the outro
         assert_eq!(x.matches("<gap ").count(), 1 + (n - 1) + 1);
@@ -385,7 +487,7 @@ mod tests {
         assert!(x.contains("<gap name=\"Gap\" offset=\"350/25s\" start=\"0s\" duration=\"50/25s\"/>"));
         assert!(x.contains("offset=\"400/25s\" name=\"2.jpg\""));
         // a cut: no transitions at all, the photos end to end
-        let x = fcpxml(&p, &photos, Path::new("/t.wav"), p.audio(), &gallery(2.0, Transition::Cut, 25), "T");
+        let x = fcpxml(&p, &photos, Path::new("/t.wav"), p.audio(), &gallery(2.0, Transition::Cut, 25), "T", Editor::Resolve);
         assert_eq!(x.matches("<transition ").count(), 0);
         assert!(x.contains("offset=\"200/25s\" name=\"1.jpg\" start=\"90000/25s\" duration=\"200/25s\""));
     }
@@ -396,7 +498,7 @@ mod tests {
         let photos: Vec<PathBuf> = (1..=p.images).map(|i| PathBuf::from(format!("/{i}.jpg"))).collect();
         let n = p.images as usize;
         let g = Slideshow { transition: Transition::FadeIn, fade_in: 2.0, ..gallery(0.0, Transition::FadeIn, 25) };
-        let x = fcpxml(&p, &photos, Path::new("/t.wav"), p.audio(), &g, "T");
+        let x = fcpxml(&p, &photos, Path::new("/t.wav"), p.audio(), &g, "T", Editor::Resolve);
         // a dissolve up from a black gap before every photo, the first included
         assert_eq!(x.matches("<transition ").count(), n);
         assert!(x.contains("<gap name=\"Gap\" offset=\"0s\" start=\"0s\" duration=\"225/25s\">"));
@@ -405,7 +507,7 @@ mod tests {
         assert!(x.contains("<gap name=\"Gap\" offset=\"400/25s\" start=\"0s\" duration=\"25/25s\"/>"));
         // in and out: two each
         let g = Slideshow { transition: Transition::FadeInOut, fade_in: 2.0, fade_out: 1.0, ..g };
-        let x = fcpxml(&p, &photos, Path::new("/t.wav"), p.audio(), &g, "T");
+        let x = fcpxml(&p, &photos, Path::new("/t.wav"), p.audio(), &g, "T", Editor::Resolve);
         assert_eq!(x.matches("<transition ").count(), 2 * n);
         assert!(x.contains("<transition name=\"Cross Dissolve\" offset=\"376/25s\" duration=\"24/25s\"/>"));
     }
@@ -436,7 +538,7 @@ mod tests {
         assert_eq!(names(photos.clone()), ["c.jpg", "a.jpg", "b.jpg", "new.jpg"]);
         // the timeline's first photo is the one put first
         let p = plan();
-        let x = fcpxml(&p, &photos, Path::new("/t.wav"), p.audio(), &gallery(1.0, Transition::Cut, 25), "T");
+        let x = fcpxml(&p, &photos, Path::new("/t.wav"), p.audio(), &gallery(1.0, Transition::Cut, 25), "T", Editor::Resolve);
         assert!(x.find("name=\"c.jpg\"").unwrap() < x.find("name=\"a.jpg\"").unwrap());
         std::fs::remove_dir_all(&dir).unwrap();
     }

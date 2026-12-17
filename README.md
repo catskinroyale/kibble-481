@@ -5,8 +5,8 @@
 A synthesiser and sequencer in one window, for writing neon-noir film scores in MIDI:
 rain on dark streets, sagging polysynth brass, bells falling like water, a lone sax at
 3 a.m. You play it, record it, edit it on a piano roll, mix it, and hand the soundtrack
-and a gallery of your photos to DaVinci Resolve as a ready-made timeline, or as a
-finished HD or 4K video.
+and a gallery of your photos to Final Cut Pro or DaVinci Resolve as a ready-made
+timeline, or as a finished HD or 4K video.
 
 ```sh
 cargo run --release -p dd-desktop        # the app
@@ -15,7 +15,7 @@ cargo run --release -p dd-cli -- --help  # the same engine from the command line
 
 It opens on a newly composed piece every time: press Space to hear it, **🎲 New piece** for
 another (new notes and a new arrangement of sections), or **New notes** for new notes to
-the sections you have. The hand-written **Rain on Neon** is under File.
+the sections you have. **File › New, Empty** starts from nothing.
 
 ## Install
 
@@ -24,12 +24,15 @@ Download `Kibble-481-<version>-macos-arm64.zip` from
 `Kibble-481.app` to Applications. The app is not signed, so the first time, right-click it
 and choose **Open** (or run `xattr -dr com.apple.quarantine /Applications/Kibble-481.app`).
 The bundle carries both binaries (`Contents/MacOS/kibble-481-cli` is the command line) and
-every SoundFont, including the optional extras.
+every SoundFont, including the optional extras. Projects (`.kibble`) show the Kibble-481
+document icon in the Finder, and double-clicking one opens it in the app.
 
 On **Windows** (64-bit), download `Kibble-481-<version>-windows-x64.zip`, unzip it anywhere
 and run `kibble-481.exe`; keep the `soundfonts` folder beside it. It is not signed either:
 if SmartScreen stops it, choose **More info › Run anyway**. `kibble-481-cli.exe` is the
-command line.
+command line. The first time it runs (and again if you move its folder) it registers
+`.kibble` files for you (your own account only, no administrator needed), so they show
+the Kibble-481 document icon in Explorer and open in the app with a double-click.
 
 ## Building
 
@@ -45,6 +48,12 @@ cargo build --release                  # target/release/kibble-481 and kibble-48
 
 The Windows build cross-compiles from macOS or Linux with MinGW-w64 (`brew install
 mingw-w64`); on Windows itself, `cargo build --release` works as anywhere else.
+
+The icons (the app's, a neon **KIBBLE 481** set in Michroma over a rainy night sky, and the
+`.kibble` document's, a page with its corner folded) are drawn from type by
+`tools/make_icons.swift`; `./tools/make_icons.sh` (on a Mac) draws them again into
+`packaging/` and makes the Windows `.ico` files, which the Windows build embeds in the
+`.exe`. The results are committed, so a build needs neither.
 
 ## The composer
 
@@ -82,9 +91,9 @@ the rest as before. Set the key and
 mode (minor, Dorian, Phrygian, harmonic minor), the seed (◀ ▶ to step through) and the
 density in the Score tab; the same settings always write the same piece.
 
-There are twenty-three **styles**, in six groups in the Score tab (City noir: Nocturne to
+There are twenty-four **styles**, in six groups in the Score tab (City noir: Nocturne to
 Vigil; Orchestral: Homeward, Return, Chamber, Derelict; Electronic: Nebula, Orbit,
-Cinder, Filmstrip, Sunreel; Drone: Strata, Deep Field, Mistlight; Landscape: Canopy, Tarn; Piano & drone: Glassmere,
+Cinder, Filmstrip, Sunreel; Drone: Strata, Deep Field, Mistlight, Haar; Landscape: Canopy, Tarn; Piano & drone: Glassmere,
 Quiet Hours), each playing the same kinds of section its own way, all
 with the built-in synth, kits and bundled SoundFonts (nothing extra to download):
 
@@ -336,6 +345,21 @@ with the built-in synth, kits and bundled SoundFonts (nothing extra to download)
   times across the piece, so the end flows back into the start. About -15 LUFS. Its
   tracks: Drone, Fifth, Warm Pad, Haze, Bowed, Cello and Shimmer, with Tape hiss as a bed
   of ambience.
+- **Haar** (44 bpm with no pulse, E♭ Lydian; choosing it sets 80 bars, seven minutes and
+  a quarter): Mistlight's variation, the cold sea fog (a haar) that rolls in off the coast
+  at dawn, for the same still black-and-white photographs. It moves the same way, with
+  no rhythm and no melody, changing over many seconds as layers come and go and
+  starting and ending alike so it loops, but its colour is its own: Lydian's raised
+  fourth gives a pale, open light (the major chord on the second, minor tenths on the
+  third, sixth and seventh, the dominant with its second). A deep basalt drone on the
+  root and a choir drone on its fifth; an ashen grey pad holding each chord for about
+  forty-four seconds; a breath of voices drifting above; violas bowing low, long and
+  overlapping; in the middle of the piece a French horn far off across the water,
+  swelling and fading, dark and deep in the reverb; faint dark glass high above; and
+  under it all a sea breeze and the hiss of old tape, in a larger, darker cathedral
+  than Mistlight's with its shimmer a fifth up. About -16 LUFS. Its tracks: Drone,
+  Fifth, Grey Pad, Voices, Violas, Far Horn and Glass, with Tape hiss and Sea breeze as
+  beds of ambience.
 - **Sunreel** (86 bpm, E♭ major): bright, golden and uplifting, a late-summer morning
   drive or a slow, sunlit montage; rich and layered but never crowded, hopeful and a
   little nostalgic. A chord a bar (now and then two), sevenths and ninths throughout. A
@@ -628,7 +652,7 @@ grooves carry the same zones: red above 0 dB (gain added), amber down to -18, gr
 
 Saves and exports suggest a name made of the piece's title, its seed and the time in UTC,
 such as `Last Monorail - seed 475994 - 2026-11-11T143233Z.wav`, so versions of one piece
-sort together and never overwrite each other (stems and the Resolve package's files too).
+sort together and never overwrite each other (stems and the gallery export's files too).
 
 - **Project** (**Save**, ⌘S): a `.kibble` file, which is a zip archive (Kibble-481 opens
   it as one file; any unzip tool shows what's inside): `project.json` (the tracks, notes,
@@ -647,16 +671,27 @@ sort together and never overwrite each other (stems and the Resolve package's fi
   city FX land on the Ambient Electronic SoundFont's Trailer Kit (48) and Trailer FX (119),
   which share their keys, so a DAW with that font plays them right. The project is embedded
   too, so Kibble-481 reopens its own MIDI files exactly.
-- **Soundtrack (WAV)**: 24-bit, 48 kHz (Resolve's native rate), the mix exactly as heard,
+- **Soundtrack (WAV)**: 24-bit, 48 kHz (what video editors work at), the mix exactly as heard,
   with its reverb and echo let ring out until they fall below -50 dBFS, then faded away
   over two seconds (up to a minute in all). A video is as long as its soundtrack.
-- **Stems**: a WAV per track, each with its reverb and echo, for Resolve's Fairlight page.
-- **Gallery for DaVinci Resolve**: choose a photo folder in the Gallery tab and export. You
-  get the soundtrack, an `.fcpxml` timeline with every photo at its change, the changes as
-  `.edl` markers, and a cue list. In Resolve: **File › Import › Timeline**, pick the
-  `.fcpxml`, let it import the media; each photo sits at its change, with the transition
-  you chose, over the soundtrack. For the changes as markers, **Timelines › Import ›
-  Timeline Markers from EDL** and pick the `.edl`. Each image is on screen **with the chords** (the
+- **Stems**: a WAV per track, each with its reverb and echo, for mixing in your editor
+  (Final Cut's audio lanes, Resolve's Fairlight page) or a DAW.
+- **Export** the gallery (Gallery tab, **Plan and export**; or the Export menu) for your
+  video editor: choose a photo folder, then **Final Cut Pro…** or **DaVinci Resolve…** and
+  a folder. Either gives you the soundtrack, an `.fcpxml` timeline (Final Cut Pro XML 1.9,
+  which both editors read) with every photo at its change, the transition you chose and
+  the soundtrack beneath, a cue list, and the piece itself as a `.kibble` to come back
+  to (**Stems too** adds a WAV per track). They differ only in the markers, each as its
+  editor reads them best:
+  - **Final Cut Pro**: a marker at each image change, in the timeline (on the
+    soundtrack), and the dissolves as Final Cut's own Cross Dissolve. In Final Cut:
+    **File › Import › XML**, pick the `.fcpxml`; it makes an event and a project with
+    the photos and soundtrack in place.
+  - **DaVinci Resolve**: the changes as `.edl` markers beside the timeline. In Resolve:
+    **File › Import › Timeline**, pick the `.fcpxml`, let it import the media; for the
+    markers, **Timelines › Import › Timeline Markers from EDL** and pick the `.edl`.
+
+  Each image is on screen **with the chords** (the
   default for a new gallery: a whole phrase of the score, its chord length times one, two,
   four, eight or sixteen, or a half or quarter of a long chord, starting on a chord
   change, the intro rounded up to whole chords to match, so the pictures never cut three
@@ -702,14 +737,15 @@ sort together and never overwrite each other (stems and the Resolve package's fi
   video at 854×480, encoded fast, to check the timing and fades before the full render;
   its soundtrack is the same full-quality mix, and the gallery keeps HD or 4K as its
   choice. Every frame is drawn from the same
-  schedule as the Resolve timeline, so each change and fade lands on the frame the
+  schedule as the exported timeline, so each change and fade lands on the frame the
   timeline and markers give, and the video runs exactly as long as the soundtrack with
   its tail (to the next whole frame). Photos are scaled to fit, with black bars around
   portrait or odd-shaped ones. It needs **ffmpeg**, which isn't bundled (macOS:
   `brew install ffmpeg`; Windows: `ffmpeg.exe` beside Kibble-481 or on the `PATH`; or
-  set `KIBBLE_FFMPEG`). Beside the video go the score as a MIDI file (`<name>.mid`, to
-  import again) and the image changes as a cue list (`<name>-cues.csv`, as the Resolve
-  export writes it).
+  set `KIBBLE_FFMPEG`). Beside the video go the piece as a `.kibble` (saved with every
+  video export, so you can always come back to exactly what made it), the score as a MIDI
+  file (`<name>.mid`, to import again) and the image changes as a cue list
+  (`<name>-cues.csv`, as the gallery export writes it).
 - **Import** any MIDI file as a project, or add its tracks to this one. Files from Ambient
   MIDI Generator (Neon Noir, Megacity Rain, Neon Glide) get their score kit and city effects
   back.
@@ -739,13 +775,14 @@ the `.kibble` in the app to hear and edit it (File › Open…), or render it be
 
 - `--style` takes nocturne, pursuit, blackout, momento, noir, overcity, derelict,
   homeward, return, chamber, orbit, nebula, vigil, cinder, filmstrip, strata, canopy,
-  tarn, glassmere, quiet-hours, deep-field, sunreel or mistlight (Nocturne if left out).
+  tarn, glassmere, quiet-hours, deep-field, sunreel, mistlight or haar (Nocturne if left out).
 - `--seed` picks the notes: the same seed, style, key, tempo and length always write the
   same piece. Leave it out for a new one each time.
 - `--bpm` and `--bars` set the tempo and length (the style's own tempo, and 24 bars, if
-  left out; Deep Field's own ten minutes, Mistlight's six minutes forty).
+  left out; Deep Field's own ten minutes, Mistlight's six minutes forty, Haar's seven
+  and a quarter).
 - `--key` sets the tonic, 0 to 11 from C: 0 C, 2 D, 4 E, 5 F, 7 G, 9 A. Styles with a key
-  of their own (Return, Orbit, Canopy, Tarn, Glassmere, Quiet Hours, Deep Field, Sunreel, Mistlight) set it
+  of their own (Return, Orbit, Canopy, Tarn, Glassmere, Quiet Hours, Deep Field, Sunreel, Mistlight, Haar) set it
   first; `--key` after that moves it.
 - `--with` mashes one or two more styles up under the first (see Mashups):
 
@@ -774,19 +811,23 @@ is named as the track is in the app; in a mashup that includes its style, such a
 kibble-481-cli import sketch.mid sketch.kibble   # any MIDI file as a project, a track per track
 ```
 
-### Photos to DaVinci Resolve, or to a finished video
+### Photos to Final Cut Pro or DaVinci Resolve, or to a finished video
 
 Both read the photos in a folder and lay them over the soundtrack; the gallery options
 are as the Gallery tab has them, and anything not given is as the `.kibble` file has it.
 
 ```sh
-# a Resolve package: the soundtrack, an FCPXML timeline of the photos, EDL markers and a cue list
+# for Final Cut Pro: the soundtrack, an FCPXML timeline of the photos with its markers,
+# a cue list and the .kibble
+kibble-481-cli finalcut night.kibble out/ --photos ~/Pictures/harbour --fps 25 --hold 8
+
+# for DaVinci Resolve: the same, with the markers as an EDL beside it
 kibble-481-cli resolve night.kibble out/ --photos ~/Pictures/harbour --fps 25 --hold 8
 
 # with each track as its own WAV too, for mixing in Fairlight
 kibble-481-cli resolve night.kibble out/ --photos ~/Pictures/harbour --stems
 
-# a finished H.264 video (needs ffmpeg), its MIDI file and cue list beside it
+# a finished H.264 video (needs ffmpeg), its .kibble, MIDI file and cue list beside it
 kibble-481-cli video night.kibble night.mp4 --photos ~/Pictures/harbour --fps 25 \
     --transition inout --fade-in 1.5 --fade-out 0.8
 kibble-481-cli video night.kibble night-4k.mp4 --photos ~/Pictures/harbour --4k
@@ -843,7 +884,7 @@ if it's set.
 |---|---|
 | `crates/dd-dsp` | the polysynth (`poly.rs`, `patch.rs`), the city kit and its player, reverb, echo, ensemble. No UI. |
 | `crates/dd-seq` | project model, timeline, the engine and mixer (live and offline), SoundFont instruments, recording and quantise, MIDI and WAV |
-| `crates/dd-gallery` | slideshow timing, the frame schedule (`shots.rs`), Resolve FCPXML/EDL, the `.kibble` document, the Resolve package export, the HD and 4K video export (`video.rs`, via ffmpeg) |
+| `crates/dd-gallery` | slideshow timing, the frame schedule (`shots.rs`), the FCPXML timeline and EDL markers (`resolve.rs`, for Final Cut Pro or Resolve), the `.kibble` document, the gallery export, the HD and 4K video export (`video.rs`, via ffmpeg) |
 | `apps/dd-desktop` | the egui app (`kibble-481`); `about.rs` (version, details, licences), `update.rs` (the update check) |
 | `apps/dd-cli` | `kibble-481-cli` |
 
@@ -863,7 +904,8 @@ puts it away too. It stays as you left it.
 
 On a Mac, the menu bar's **File** menu has new pieces, **Open…** (⌘O), **Open Recent**,
 **Add Tracks from a MIDI File…**, **Choose the Gallery's Photos…**, **Save** (⌘S), **Save
-As…** (⇧⌘S) and **Export** (MIDI, WAV, stems, the Resolve package, HD and 4K video), the
+As…** (⇧⌘S) and **Export** (MIDI, WAV, stems, the gallery for Final Cut Pro or DaVinci
+Resolve, HD and 4K video), the
 same as the window's own **File** and **Export** menus. **Help › Kibble-481 Guide** (⇧⌘?;
 on Windows, in the File menu) opens the Guide: these pages on composing, the instrument,
 playing, editing, mixing, exporting, Preferences and About, read in the app.
@@ -894,7 +936,7 @@ button appears in the top bar when there is one.
 Much of Kibble-481 is lifted from [Ambient MIDI Generator](https://github.com/catskinroyale/ambient-midi-generator)
 (MIT) and, through it, [BW Darkroom](https://github.com/catskinroyale/bnw-darkroom) and
 LightCraft: the reverb, echo and ensemble; the city kit and the Ambient Electronic font; the
-mixer's channel strips, fader law and meters; the slideshow planner and Resolve exporter;
+mixer's channel strips, fader law and meters; the slideshow planner and timeline exporter;
 the theme, widgets and screenshot mode. Each copied file says where it came from and what
 changed. The workspace follows Film Darkroom's `crates/` + `apps/` layout so the repos can
 be combined later; see `docs/decisions.md` (D2).

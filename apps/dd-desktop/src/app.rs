@@ -9,6 +9,7 @@ use std::thread::JoinHandle;
 use crate::dialogs::{Kind, Want};
 pub(crate) use dd_gallery::doc::EXTENSION;
 use dd_gallery::doc::{Document, OLD_EXTENSION};
+use dd_gallery::resolve::Editor;
 use dd_seq::compose::{Recipe, compose, keep_levels, keep_sounds};
 use dd_seq::engine::{Cmd, MixSettings};
 use dd_seq::fonts::{FontBank, make_instrument, soundfont_dir};
@@ -452,6 +453,7 @@ impl App {
                 ("quiet", dd_seq::compose::Style::QuietHours),
                 ("deepfield", dd_seq::compose::Style::DeepField),
                 ("mistlight", dd_seq::compose::Style::Mistlight),
+                ("haar", dd_seq::compose::Style::Haar),
                 ("sunreel", dd_seq::compose::Style::Sunreel),
             ] {
                 if snap.wants(w)
@@ -1086,9 +1088,8 @@ impl App {
         }
     }
 
-    pub(crate) fn new_doc(&mut self, demo: bool) {
-        let p = if demo { dd_seq::demo::rain_on_neon() } else { dd_seq::demo::blank() };
-        self.set_doc(Document::new(p), None);
+    pub(crate) fn new_doc(&mut self) {
+        self.set_doc(Document::new(dd_seq::demo::blank()), None);
     }
 
     pub(crate) fn open(&mut self) {
@@ -1249,17 +1250,26 @@ impl App {
         });
     }
 
-    pub(crate) fn export_resolve(&mut self) {
-        self.ask(Want::Resolve, Kind::Folder, rfd::AsyncFileDialog::new().set_title("Choose a folder for the Resolve package"));
+    /// Export the gallery for a video editor: the soundtrack, the timeline of photos,
+    /// the markers and cues, and the piece as a .kibble, in a folder chosen.
+    pub(crate) fn export_editor(&mut self, editor: Editor) {
+        let title = format!("Choose a folder for the {} export", editor.label());
+        self.ask(Want::Editor(editor), Kind::Folder, rfd::AsyncFileDialog::new().set_title(title));
     }
 
-    pub(crate) fn export_resolve_to(&mut self, dir: PathBuf) {
+    pub(crate) fn export_editor_to(&mut self, editor: Editor, dir: PathBuf) {
         let (doc, fonts, stems, name) = (self.doc.clone(), self.fonts.clone(), self.settings.stems_with_gallery, self.version_name());
-        self.start_job("Exporting for Resolve", move |progress, cancel| {
-            let out = dd_gallery::export::export_for_resolve(&doc, &fonts, &dir, &name, stems, progress, cancel)?;
-            Ok(match out.timeline {
-                Some(t) => format!("Exported {} with the soundtrack — in Resolve: File › Import › Timeline", t.display()),
-                None => format!("Exported the soundtrack and markers to {} (choose a photo folder for a timeline)", dir.display()),
+        self.start_job(&format!("Exporting for {}", editor.label()), move |progress, cancel| {
+            let out = dd_gallery::export::export_for(editor, &doc, &fonts, &dir, &name, stems, progress, cancel)?;
+            let kibble = out.kibble.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            Ok(match (out.timeline, editor) {
+                (Some(t), Editor::FinalCut) => {
+                    format!("Exported {} with the soundtrack and {kibble} — in Final Cut Pro: File › Import › XML", t.display())
+                }
+                (Some(t), Editor::Resolve) => {
+                    format!("Exported {} with the soundtrack and {kibble} — in Resolve: File › Import › Timeline", t.display())
+                }
+                (None, _) => format!("Exported the soundtrack and cues to {} (choose a photo folder for a timeline)", dir.display()),
             })
         });
     }
@@ -1299,12 +1309,15 @@ impl App {
             if self.video_size == dd_gallery::slideshow::VideoSize::Preview { "Rendering a quick preview" } else { "Rendering the video" };
         self.start_job(what, move |progress, cancel| {
             let made = dd_gallery::video::export_video(&doc, &fonts, &path, progress, cancel)?;
+            // the piece as it made this video, beside it, to come back to
+            let kibble = path.with_extension(EXTENSION);
+            doc.save(&kibble, &fonts)?;
             let unread = match made.unread.len() {
                 0 => String::new(),
                 n => format!(" ({n} photos couldn't be read and show as black)"),
             };
             Ok(format!(
-                "Exported {}: {}×{}, {} fps, {} frames ({}){unread}; with {} and {}",
+                "Exported {}: {}×{}, {} fps, {} frames ({}){unread}; with {}, {} and {}",
                 path.display(),
                 made.dims.0,
                 made.dims.1,
@@ -1312,7 +1325,8 @@ impl App {
                 made.frames,
                 dd_gallery::slideshow::timecode(made.secs),
                 made.midi.file_name().unwrap_or_default().to_string_lossy(),
-                made.cues.file_name().unwrap_or_default().to_string_lossy()
+                made.cues.file_name().unwrap_or_default().to_string_lossy(),
+                kibble.file_name().unwrap_or_default().to_string_lossy()
             ))
         });
     }
@@ -1436,7 +1450,7 @@ impl App {
                 Action::Preferences => self.prefs.open = true,
                 Action::Guide => self.guide.open = true,
                 Action::NewPiece(sections) => self.new_piece(sections),
-                Action::NewDoc(demo) => self.new_doc(demo),
+                Action::NewEmpty => self.new_doc(),
                 Action::Open => self.open(),
                 Action::OpenRecent(n) => {
                     if let Some(p) = self.recent.get(n).cloned() {
@@ -1450,7 +1464,8 @@ impl App {
                 Action::ExportMidi => self.save_midi(),
                 Action::ExportWav => self.export_wav(),
                 Action::ExportStems => self.export_stems(),
-                Action::ExportResolve => self.export_resolve(),
+                Action::ExportFinalCut => self.export_editor(Editor::FinalCut),
+                Action::ExportResolve => self.export_editor(Editor::Resolve),
                 Action::ExportVideo(size) => self.export_video(size),
             }
         }
@@ -1474,12 +1489,8 @@ impl App {
                     self.new_piece(false);
                     ui.close();
                 }
-                if ui.button("New from Rain on Neon").on_hover_text("The hand-written starter scene").clicked() {
-                    self.new_doc(true);
-                    ui.close();
-                }
                 if ui.button("New, empty").clicked() {
-                    self.new_doc(false);
+                    self.new_doc();
                     ui.close();
                 }
                 ui.separator();
@@ -1562,13 +1573,11 @@ impl App {
                     self.export_stems();
                 }
                 ui.separator();
-                if ui
-                    .button("Gallery for DaVinci Resolve…")
-                    .on_hover_text("Soundtrack, FCPXML timeline of your photos, EDL markers and a cue list")
-                    .clicked()
-                {
-                    ui.close();
-                    self.export_resolve();
+                for editor in Editor::ALL {
+                    if ui.button(format!("Gallery for {}…", editor.label())).on_hover_text(editor.help()).clicked() {
+                        ui.close();
+                        self.export_editor(editor);
+                    }
                 }
                 for size in dd_gallery::slideshow::VideoSize::ALL {
                     let (w, h) = size.dims();
@@ -1739,6 +1748,10 @@ impl eframe::App for App {
         self.keyboard(&ctx);
         self.poll_job();
         self.poll_dialog(&ctx);
+        // a file opened from the Finder or Explorer (or given at launch)
+        for path in crate::opened::take() {
+            self.open_path(path);
+        }
         self.show_notice(&ctx);
         self.update_meters(&ctx);
         self.keep_sel_on_music();

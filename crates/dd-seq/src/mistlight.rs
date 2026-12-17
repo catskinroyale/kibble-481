@@ -17,6 +17,13 @@
 //! Loop-friendly: it starts and ends on the tonic with the same layers at the same
 //! level (the drones and a little of the pad, quiet), every slow swell turning a whole
 //! number of times across the piece, so the end flows back into the start.
+//!
+//! Haar (D63), its variation: the cold sea fog that rolls in off the coast at dawn. The
+//! same slow, beatless way of moving, in E♭ Lydian at 44 bpm (seven minutes and a
+//! quarter): a deep basalt drone and a choir drone on its fifth, an ashen grey pad, a
+//! breath of voices, violas bowing low, a French horn far off across the water swelling
+//! and fading in the middle, faint dark glass high above, and a sea breeze under the
+//! tape's hiss.
 
 use dd_dsp::fx::{EchoTime, Interval, Space};
 use dd_dsp::kit::fx;
@@ -59,6 +66,71 @@ const V4: Chord = Chord { root: 7, ivs: &[0, 5, 7] };
 /// Forty seconds a chord, the tonic never far.
 const PROGS: [[Chord; 4]; 5] =
     [[IV10, I2, VI10, IV7], [VI10, IV10, I2, V4], [IV7, VI10, II10, I2], [I2, IV10, VI10, V4], [II10, IV7, I2, VI10]];
+
+/// Haar's chords, in Lydian: the major supertonic (the raised fourth's pale light) as an
+/// open tenth, the mediant, submediant and leading note as minor tenths, the dominant
+/// with its second, nothing leaning anywhere.
+const II_MAJ10: Chord = Chord { root: 2, ivs: &[0, 7, 16] };
+const III10: Chord = Chord { root: 4, ivs: &[0, 7, 15] };
+const V2: Chord = Chord { root: 7, ivs: &[0, 2, 7] };
+const VII10: Chord = Chord { root: 11, ivs: &[0, 7, 15] };
+const HAAR_PROGS: [[Chord; 4]; 5] = [
+    [II_MAJ10, VI10, III10, I2],
+    [VI10, II_MAJ10, V2, I2],
+    [III10, VI10, II_MAJ10, V2],
+    [I2, II_MAJ10, VII10, VI10],
+    [II_MAJ10, III10, VI10, I2],
+];
+
+/// Haar's sea breeze, a bed beside the tape's hiss.
+const BREEZE: &str = "Sea Breeze";
+
+/// One of the mist's variations: its chords, where each layer sits, its instruments
+/// and its space.
+pub(crate) struct Mist {
+    /// Names its random streams.
+    name: &'static str,
+    progs: &'static [[Chord; 4]; 5],
+    /// Near which keys each layer plays: the drone, the fifth, the pad's three tones,
+    /// the haze, the bowing, the cello (or horn) and the shimmer's two.
+    drone: i32,
+    fifth: i32,
+    pad: [i32; 3],
+    haze: [i32; 3],
+    bowed: [i32; 4],
+    cello: i32,
+    shimmer: [i32; 2],
+    tracks: fn(&mut Project) -> [usize; 8],
+    space: fn(&mut Project),
+}
+
+pub(crate) const MISTLIGHT: Mist = Mist {
+    name: "mist",
+    progs: &PROGS,
+    drone: 41,
+    fifth: 48,
+    pad: [53, 60, 64],
+    haze: [67, 69, 72],
+    bowed: [57, 60, 62, 64],
+    cello: 45,
+    shimmer: [76, 83],
+    tracks,
+    space,
+};
+
+pub(crate) const HAAR: Mist = Mist {
+    name: "haar",
+    progs: &HAAR_PROGS,
+    drone: 39,
+    fifth: 46,
+    pad: [51, 58, 62],
+    haze: [63, 65, 67],
+    bowed: [53, 55, 58, 60],
+    cello: 51,
+    shimmer: [79, 86],
+    tracks: haar_tracks,
+    space: haar_space,
+};
 
 /// Bars a chord lasts (40 s at 48 bpm; a power of two, so images can change with them).
 const CHORD_BARS: u32 = 8;
@@ -165,11 +237,57 @@ fn tracks(p: &mut Project) -> [usize; 8] {
     ]
 }
 
-/// Write Mistlight into `p`: its instruments, its mix and its notes.
-pub(crate) fn write(p: &mut Project, r: &Recipe, secs: &[(Part, u32, u32)], _density: f64) {
-    p.tracks.clear();
-    let tr = tracks(p);
-    // a long, warm, dark cathedral with a faint shimmer high in it; worn tape over all
+/// Haar's instruments: a deep drone and a choir on its fifth, a grey pad wide, a breath
+/// of voices, violas low and dulled, a horn far off (dark, and deep in the reverb),
+/// faint dark glass high and wide; the tape's hiss and a sea breeze (beds of ambience)
+/// under everything. The layers keep Mistlight's names where they do the same work.
+fn haar_tracks(p: &mut Project) -> [usize; 8] {
+    let s = Strip::default();
+    let mut add = |name: &str, role: Role, source: Source, strip: Strip| {
+        let i = p.tracks.len();
+        p.tracks.push(Track { strip, role: Some(role), ..Track::new(name, source, i) });
+        i
+    };
+    let synth = |name: &str| Source::Synth(by_name(name));
+    let gm = |program: u8, name: &str| Source::SoundFont { font: GM_FONT.into(), bank: 0, program, name: name.into() };
+    let tr = [
+        add("Drone", Role::Drone, synth("Basalt Drone"), Strip { reverb: 0.4, width: 1.2, gain_db: -4.0, high_cut: 2200.0, ..s }),
+        add("Fifth", Role::Drone, synth("Choir Drone"), Strip { reverb: 0.5, width: 1.4, gain_db: -9.0, high_cut: 3500.0, ..s }),
+        add("Grey Pad", Role::Pad, synth("Ashen Pad"), Strip { reverb: 0.6, width: 1.8, gain_db: -18.0, high_cut: 4000.0, ..s }),
+        add(
+            "Voices",
+            Role::Pad,
+            synth("Breath Choir"),
+            Strip { reverb: 0.75, width: 1.8, pan: -0.1, gain_db: -10.0, low_cut: 180.0, high_cut: 3500.0, ..s },
+        ),
+        add(
+            "Violas",
+            Role::Strings,
+            gm(49, "Slow Strings"),
+            Strip { reverb: 0.65, width: 1.5, pan: 0.15, gain_db: 3.0, low_cut: 120.0, high_cut: 3000.0, ..s },
+        ),
+        add(
+            "Far Horn",
+            Role::Brass,
+            gm(60, "French Horn"),
+            Strip { reverb: 0.9, width: 1.3, pan: -0.25, gain_db: -2.0, low_cut: 120.0, high_cut: 1600.0, ..s },
+        ),
+        add(
+            "Glass",
+            Role::Pad,
+            synth("Dark Glass Pad"),
+            Strip { reverb: 0.85, width: 1.9, gain_db: -19.0, low_cut: 700.0, high_cut: 5500.0, ..s },
+        ),
+        add("Tape Hiss", Role::City, Source::Kit(KitKind::CityFx), Strip { reverb: 0.0, gain_db: -6.0, high_cut: 6000.0, ..s }),
+    ];
+    // (its note is written with the hiss's)
+    add(BREEZE, Role::City, Source::Kit(KitKind::CityFx), Strip { reverb: 0.25, width: 1.6, gain_db: -10.0, high_cut: 5000.0, ..s });
+    tr
+}
+
+/// Mistlight's space: a long, warm, dark cathedral with a faint shimmer high in it;
+/// worn tape over all.
+fn space(p: &mut Project) {
     p.fx.space = Space::Cathedral;
     p.fx.size = 0.9;
     p.fx.tone = 0.3;
@@ -193,21 +311,48 @@ pub(crate) fn write(p: &mut Project, r: &Recipe, secs: &[(Part, u32, u32)], _den
     p.fx.echo.to_reverb = 0.8;
     p.fx.echo.wow = 0.2;
     p.master_db = 9.0;
+}
+
+/// Haar's: Mistlight's cathedral larger and darker, the shimmer fainter and a fifth up,
+/// the tape a little less worn.
+fn haar_space(p: &mut Project) {
+    space(p);
+    p.fx.size = 1.0;
+    p.fx.tone = 0.22;
+    p.fx.motion = 0.5;
+    p.fx.predelay = 0.08;
+    p.fx.shimmer = 0.12;
+    p.fx.shimmer_interval = Interval::FifthUp;
+    p.fx.ensemble = 0.2;
+    p.fx.tape = 0.22;
+    p.master_db = 12.0;
+}
+
+/// Write Mistlight into `p`: its instruments, its mix and its notes.
+pub(crate) fn write(p: &mut Project, r: &Recipe, secs: &[(Part, u32, u32)], density: f64) {
+    write_mist(&MISTLIGHT, p, r, secs, density);
+}
+
+/// Write Haar into `p`.
+pub(crate) fn write_haar(p: &mut Project, r: &Recipe, secs: &[(Part, u32, u32)], density: f64) {
+    write_mist(&HAAR, p, r, secs, density);
+}
+
+fn write_mist(m: &Mist, p: &mut Project, r: &Recipe, secs: &[(Part, u32, u32)], _density: f64) {
+    p.tracks.clear();
+    let tr = (m.tracks)(p);
+    (m.space)(p);
 
     let bar = p.bar_ticks();
     let q = PPQ / 2;
     let end = secs.last().map_or(bar, |s| s.2);
     let secs_per_tick = 60.0 / p.bpm / PPQ as f64;
-    let mut hr = Rng::stream(r.seed, "mist-harmony");
-    let prog = *hr.pick(&PROGS);
-    let mut br = Rng::stream(r.seed, "mist-bowing");
-    let mut zr = Rng::stream(r.seed, "mist-haze");
-    let mut w = Writer {
-        notes: vec![Vec::new(); p.tracks.len()],
-        ctrls: vec![Vec::new(); p.tracks.len()],
-        end,
-        touch: Rng::stream(r.seed, "mist-touch"),
-    };
+    let stream = |what: &str| Rng::stream(r.seed, &format!("{}-{what}", m.name));
+    let mut hr = stream("harmony");
+    let prog = *hr.pick(m.progs);
+    let mut br = stream("bowing");
+    let mut zr = stream("haze");
+    let mut w = Writer { notes: vec![Vec::new(); p.tracks.len()], ctrls: vec![Vec::new(); p.tracks.len()], end, touch: stream("touch") };
     let root = r.root as i32;
     let pitch = |rel_pc: i32, target: i32| near(((root + rel_pc).rem_euclid(12)) as u8, target) as i32;
     let [drone, fifth, pad, haze, bowed, cello, shimmer, hiss] = tr;
@@ -220,9 +365,12 @@ pub(crate) fn write(p: &mut Project, r: &Recipe, secs: &[(Part, u32, u32)], _den
     let vel = |base: f64, t: u32| base * (0.85 + 0.15 * inten(t));
 
     // the drone, its fifth and the tape's hiss: held from first to last, one note each
-    w.note(drone, 0, end, pitch(0, 41), 88.0);
-    w.note(fifth, 0, end, pitch(7, 48), 76.0);
+    w.note(drone, 0, end, pitch(0, m.drone), 88.0);
+    w.note(fifth, 0, end, pitch(7, m.fifth), 76.0);
     w.note(hiss, 0, end, fx::TAPE_HISS as i32, 40.0);
+    if let Some(breeze) = p.tracks.iter().position(|t| t.name == BREEZE) {
+        w.note(breeze, 0, end, fx::BREEZE as i32, 44.0);
+    }
 
     // the chords, forty seconds each, counted through the piece, the tonic first and
     // last; each held a bar and a half into the next so they dissolve into one another
@@ -237,7 +385,7 @@ pub(crate) fn write(p: &mut Project, r: &Recipe, secs: &[(Part, u32, u32)], _den
         let len = (chord_ticks + overlap).min(end - a);
         // the warm pad: always there, if only a little
         for (j, &pc) in pcs.iter().enumerate() {
-            w.note(pad, a, len, pitch(pc, [53, 60, 64][j.min(2)]), vel(62.0, a));
+            w.note(pad, a, len, pitch(pc, m.pad[j.min(2)]), vel(62.0, a));
         }
         // the haze: one or two of the chord's tones above, drifting in after the chord
         if pres(Layer::Haze, a + bar) > 0.05 {
@@ -245,7 +393,7 @@ pub(crate) fn write(p: &mut Project, r: &Recipe, secs: &[(Part, u32, u32)], _den
             let n = zr.range(1, 2) as usize;
             for &pc in pcs.iter().rev().take(n) {
                 let l = (zr.range(4, 6) as u32 * bar).min(end.saturating_sub(t));
-                w.note(haze, t, l, pitch(pc, *zr.pick(&[67, 69, 72])), vel(56.0, t));
+                w.note(haze, t, l, pitch(pc, *zr.pick(&m.haze)), vel(56.0, t));
             }
         }
         // the bowing: two long notes on the chord's tones, one after the other, overlapping
@@ -257,19 +405,19 @@ pub(crate) fn write(p: &mut Project, r: &Recipe, secs: &[(Part, u32, u32)], _den
                 }
                 let l = (br.range(3, 5) as u32 * bar).min(end - t);
                 let pc = *br.pick(&pcs);
-                w.note(bowed, t, l, pitch(pc, *br.pick(&[57, 60, 62, 64])), vel(52.0, t));
+                w.note(bowed, t, l, pitch(pc, *br.pick(&m.bowed)), vel(52.0, t));
                 t += br.range(2, 3) as u32 * bar + br.range(0, PPQ as i32) as u32;
             }
         }
         // the cello: the root or fifth, low, the length of the chord
         if pres(Layer::Cello, a + bar) > 0.05 {
             let pc = if br.chance(0.7) { chord.root } else { chord.root + 7 };
-            w.note(cello, a + bar / 2, len.saturating_sub(bar / 2), pitch(pc, 45), vel(50.0, a));
+            w.note(cello, a + bar / 2, len.saturating_sub(bar / 2), pitch(pc, m.cello), vel(50.0, a));
         }
         // the shimmer: root and fifth high above, while it is there
         if pres(Layer::Shimmer, a + 2 * bar) > 0.05 {
-            w.note(shimmer, a, len, pitch(chord.root, 76), vel(52.0, a));
-            w.note(shimmer, a, len, pitch(chord.root + 7, 83), vel(48.0, a));
+            w.note(shimmer, a, len, pitch(chord.root, m.shimmer[0]), vel(52.0, a));
+            w.note(shimmer, a, len, pitch(chord.root + 7, m.shimmer[1]), vel(48.0, a));
         }
     }
 
@@ -489,6 +637,67 @@ mod tests {
             assert_eq!(p.bars(), bars.max(2));
             for (a, z) in p.block_ticks() {
                 assert!(p.tracks.iter().any(|t| t.notes.iter().any(|n| n.start < z && n.end() > a)), "{meter:?} {bars}");
+            }
+        }
+    }
+
+    fn haar(seed: u64, bars: u32) -> Project {
+        let mut r = Recipe { style: Style::Haar, ..Recipe::random(seed) };
+        Style::Haar.settle(&mut r);
+        compose(&r, Style::Haar.tempo(), (4, 4), bars)
+    }
+
+    /// Haar: five to eight minutes in E♭ Lydian, every note in it, long and soft; the
+    /// drones held throughout; the hiss and sea breeze beds; the horn only in the middle.
+    #[test]
+    fn haar_is_sea_fog() {
+        for seed in 0..8 {
+            let p = haar(seed, BARS);
+            let (bar, end) = (p.bar_ticks(), p.end_tick());
+            let secs = p.tick_secs(end);
+            assert!((300.0..=480.0).contains(&secs), "{secs}");
+            assert_eq!(p.recipe.map(|r| (r.root, r.mode)), Some((3, Mode::Lydian)));
+            assert!(p.tracks.iter().all(|t| t.role != Some(Role::Drums) && !t.source.is_drums()));
+            for name in ["Drone", "Fifth"] {
+                let t = track(&p, name);
+                assert_eq!((t.notes.len(), t.notes[0].start, t.notes[0].end()), (1, 0, end), "{name}");
+            }
+            for bed in ["Tape Hiss", BREEZE] {
+                assert!(p.tracks.iter().any(|t| t.ambience && t.name == bed), "{bed}");
+            }
+            for t in p.tracks.iter().filter(|t| !t.ambience) {
+                for n in &t.notes {
+                    let pc = (n.key as i32 - 3).rem_euclid(12);
+                    assert!([0, 2, 4, 6, 7, 9, 11].contains(&pc), "seed {seed} {}: {}", t.name, n.key);
+                    assert!(n.len >= 2 * bar || n.end() >= end, "seed {seed} {}: {} ticks", t.name, n.len);
+                    assert!(n.vel <= 100);
+                }
+            }
+            let horn = track(&p, "Far Horn");
+            assert!(horn.notes.iter().all(|n| n.start > end / 5 && n.start < end * 4 / 5), "seed {seed}");
+        }
+    }
+
+    /// Haar loops too, in any arrangement, and nothing in it changes suddenly.
+    #[test]
+    fn haar_loops_and_never_jumps() {
+        use crate::compose::{compose_plan, random_plan};
+        let mut plans: Vec<Vec<(Part, u32)>> = vec![plan(BARS), vec![(Part::Swell, 40), (Part::NightShift, 40)]];
+        plans.push(random_plan(&Recipe { style: Style::Haar, ..Recipe::random(3) }, 44.0, (4, 4), BARS));
+        for (i, plan) in plans.iter().enumerate() {
+            let p = compose_plan(&Recipe { style: Style::Haar, ..Recipe::random(i as u64) }, 44.0, (4, 4), plan);
+            let pad = track(&p, "Grey Pad");
+            let last = pad.notes.iter().map(|n| n.start).max().unwrap_or(0);
+            let keys = |at: u32| pad.notes.iter().filter(|n| n.start == at).map(|n| n.key % 12).collect::<Vec<_>>();
+            assert_eq!(keys(0), keys(last));
+            for t in p.tracks.iter().filter(|t| !t.ambience) {
+                for cc in [11, 74] {
+                    let v: Vec<i16> = t.ctrls.iter().filter(|c| c.kind == CtrlKind::Cc(cc)).map(|c| c.value).collect();
+                    assert!(v.windows(2).all(|w| (w[1] - w[0]).abs() <= 3), "{plan:?} {} cc{cc}", t.name);
+                    if let (Some(a), Some(z)) = (v.first(), v.last()) {
+                        assert!((a - z).abs() <= 10, "{plan:?} {} cc{cc}: {a} to {z}", t.name);
+                    }
+                }
             }
         }
     }

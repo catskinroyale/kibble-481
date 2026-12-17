@@ -27,3 +27,10 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg", "pn
 # the macOS menu bar: Kibble-481 › About, Preferences
 [target.'cfg(target_os = "macos")'.dependencies]
 muda = { version = "0.22.0", default-features = false }
+# files opened from the Finder (a .kibble double-clicked), as Apple events
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSAppleEventDescriptor", "NSAppleEventManager", "NSNotification", "NSObject", "NSString", "NSURL"] }
+
+# the Windows .exe's icons: the app's, and the .kibble document's (packaging/windows)
+[build-dependencies]
+winresource = { version = "0.1.34", default-features = false }

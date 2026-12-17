@@ -1,6 +1,7 @@
-//! Everything DaVinci Resolve needs for a gallery, in one folder: the soundtrack, a
-//! timeline with each photo at its change and a dissolve between them, the changes as
-//! markers, and a cue list.
+//! Everything a video editor (Final Cut Pro or DaVinci Resolve) needs for a gallery, in
+//! one folder: the soundtrack, a timeline with each photo at its change and a dissolve
+//! between them, the changes as markers, a cue list, and the piece itself as a
+//! `.kibble` to come back to.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32};
@@ -9,14 +10,17 @@ use dd_seq::fonts::FontBank;
 use dd_seq::render::render_wav;
 
 use crate::doc::Document;
-use crate::resolve;
+use crate::resolve::{self, Editor};
 
 #[derive(Debug, Default)]
 pub struct Exported {
     pub wav: PathBuf,
     pub timeline: Option<PathBuf>,
-    pub markers: PathBuf,
+    /// The EDL of markers (Resolve's; Final Cut has them in the timeline).
+    pub markers: Option<PathBuf>,
     pub cues: PathBuf,
+    /// The piece as exported, to open again.
+    pub kibble: PathBuf,
     pub stems: Vec<PathBuf>,
 }
 
@@ -52,10 +56,12 @@ fn utc_stamp(secs: u64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}{:02}{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
 }
 
-/// Write `<dir>/<name>.wav`, `.fcpxml` (when there are photos), `.edl` and
-/// `-cues.csv`, and with `stems`, `<name> - <track>.wav` for every track. The name is
-/// usually `version_name`.
-pub fn export_for_resolve(
+/// Write `<dir>/<name>.wav`, `.fcpxml` (when there are photos), for Resolve `.edl`,
+/// `-cues.csv` and `.kibble`, and with `stems`, `<name> - <track>.wav` for every track.
+/// The name is usually `version_name`.
+#[allow(clippy::too_many_arguments)]
+pub fn export_for(
+    editor: Editor,
     doc: &Document,
     fonts: &FontBank,
     dir: &Path,
@@ -86,15 +92,20 @@ pub fn export_for_resolve(
         }
     }
     if !photos.is_empty() {
-        let xml = resolve::fcpxml(&plan, &photos, &wav, audio_secs, g, &p.title);
+        let xml = resolve::fcpxml(&plan, &photos, &wav, audio_secs, g, &p.title, editor);
         let path = dir.join(format!("{title}.fcpxml"));
         std::fs::write(&path, xml).map_err(|e| e.to_string())?;
         out.timeline = Some(path);
     }
-    out.markers = dir.join(format!("{title}.edl"));
-    std::fs::write(&out.markers, resolve::marker_edl(&plan, g.fps, &p.title)).map_err(|e| e.to_string())?;
+    if editor == Editor::Resolve {
+        let edl = dir.join(format!("{title}.edl"));
+        std::fs::write(&edl, resolve::marker_edl(&plan, g.fps, &p.title)).map_err(|e| e.to_string())?;
+        out.markers = Some(edl);
+    }
     out.cues = dir.join(format!("{title}-cues.csv"));
     std::fs::write(&out.cues, plan.cue_csv(fade)).map_err(|e| e.to_string())?;
+    out.kibble = dir.join(format!("{title}.{}", crate::doc::EXTENSION));
+    doc.save(&out.kibble, fonts)?;
     Ok(out)
 }
 

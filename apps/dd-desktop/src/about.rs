@@ -218,7 +218,7 @@ impl About {
             ),
             (
                 "Export",
-                "WAV at 48 kHz/24-bit (the mix or a stem per track), standard MIDI files that reopen exactly, and a DaVinci Resolve package: the soundtrack, an FCPXML timeline of your photos cut to the music, markers and a cue list.",
+                "WAV at 48 kHz/24-bit (the mix or a stem per track), standard MIDI files that reopen exactly, and a gallery export for Final Cut Pro or DaVinci Resolve: the soundtrack, an FCPXML timeline of your photos cut to the music, markers and a cue list.",
             ),
         ] {
             ui.horizontal_wrapped(|ui| {
@@ -291,7 +291,7 @@ impl About {
         for (what, source) in [
             ("Synthesiser, kits, composer and sequencer", "this project — MIT"),
             (
-                "Reverb, echo, ensemble, city kit, slideshow timing, Resolve export, random streams, update check",
+                "Reverb, echo, ensemble, city kit, slideshow timing, FCPXML export, random streams, update check",
                 "from Ambient MIDI Generator (catskinroyale) — MIT",
             ),
             ("Interface theme and widgets", "adapted from BW Darkroom and LightCraft, ArtCraft Team and LightCraft contributors — MIT"),

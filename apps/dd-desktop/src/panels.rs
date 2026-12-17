@@ -3,7 +3,7 @@
 
 use dd_dsp::fx::{EchoTime, Interval, Space, Tuning};
 use dd_dsp::rain::RainKind;
-use dd_gallery::resolve::{FRAME_RATES, PhotoOrder};
+use dd_gallery::resolve::{Editor, FRAME_RATES, PhotoOrder};
 use dd_gallery::slideshow::{
     Calc, EXACT_MIN, Grid, MAX_FADE, MAX_HOLD, MAX_IMAGE_BARS, MIN_HOLD, Transition, phrase_bars, phrase_choices, tempo_for, tempo_to_fit,
     timecode,
@@ -699,7 +699,7 @@ impl App {
                 label: "Gallery",
                 selected: tab == Tab::Gallery,
                 enabled: true,
-                help: "Photos timed to the music, for DaVinci Resolve",
+                help: "Photos timed to the music, for Final Cut Pro, DaVinci Resolve or a video",
             },
         ];
         ui.add_space(4.0);
@@ -2205,19 +2205,17 @@ impl App {
             widgets::divider(ui);
             widgets::subtitle(
                 ui,
-                "Export for DaVinci Resolve",
-                "The soundtrack, a timeline of your photos, markers and a cue list in one folder",
+                "Export",
+                "The soundtrack, a timeline of your photos cut to the music (FCPXML), markers, a cue list and the piece as a .kibble, in one folder, for your video editor",
             );
             widgets::inset(ui, |ui| {
                 ui.checkbox(&mut self.settings.stems_with_gallery, "Stems too")
-                    .on_hover_text("A WAV of each track as well, for mixing on Resolve's Fairlight page");
+                    .on_hover_text("A WAV of each track as well, to mix in the editor (Final Cut's audio lanes, Resolve's Fairlight page)");
                 ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .button("Export for DaVinci Resolve…")
-                        .on_hover_text("Soundtrack, FCPXML timeline, EDL markers and a cue list in one folder")
-                        .clicked()
-                    {
-                        self.export_resolve();
+                    for editor in Editor::ALL {
+                        if ui.button(format!("{}…", editor.label())).on_hover_text(editor.help()).clicked() {
+                            self.export_editor(editor);
+                        }
                     }
                     if ui.button("Copy cue list").clicked() {
                         ui.ctx().copy_text(plan.cue_csv(fade));

@@ -4,15 +4,15 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32};
 
 use dd_gallery::doc::Document;
-use dd_gallery::export::export_for_resolve;
-use dd_gallery::resolve::PhotoOrder;
+use dd_gallery::export::export_for;
+use dd_gallery::resolve::{Editor, PhotoOrder};
 use dd_gallery::slideshow::{Fit, Transition};
 use dd_seq::fonts::{FontBank, soundfont_dir};
 
 const USAGE: &str = "kibble-481-cli: Kibble-481 from the command line
 
   kibble-481-cli demo <out.kibble>                 write the hand-written scene, Rain on Neon
-  kibble-481-cli compose <out.kibble> [--style nocturne|pursuit|blackout|momento|noir|overcity|derelict|homeward|return|chamber|orbit|nebula|vigil|cinder|filmstrip|strata|canopy|tarn|glassmere|quiet-hours|deep-field|sunreel|mistlight] [--with <style>[,<style>]] [--seed <n>] [--bpm <n>] [--bars <n>] [--key <0-11>]
+  kibble-481-cli compose <out.kibble> [--style nocturne|pursuit|blackout|momento|noir|overcity|derelict|homeward|return|chamber|orbit|nebula|vigil|cinder|filmstrip|strata|canopy|tarn|glassmere|quiet-hours|deep-field|sunreel|mistlight|haar] [--with <style>[,<style>]] [--seed <n>] [--bpm <n>] [--bars <n>] [--key <0-11>]
                                                compose a new piece (a random seed if none given);
                                                --with mashes up one or two more styles under it
   kibble-481-cli render <in.kibble|.mid> <out.wav> [--stem <track>]
@@ -20,7 +20,9 @@ const USAGE: &str = "kibble-481-cli: Kibble-481 from the command line
   kibble-481-cli midi <in.kibble> <out.mid>        export a standard MIDI file
   kibble-481-cli import <in.mid> <out.kibble>      turn any MIDI file into a project
   kibble-481-cli resolve <in.kibble> <out-dir> [gallery options] [--stems]
-                                               soundtrack, FCPXML timeline, EDL markers and cues
+  kibble-481-cli finalcut <in.kibble> <out-dir> [gallery options] [--stems]
+                                               the soundtrack, an FCPXML timeline, cues and the .kibble;
+                                               for Resolve EDL markers, for Final Cut markers in the timeline
   kibble-481-cli video <in.kibble> <out.mp4|.mov> [gallery options]
                                                the photos over the soundtrack as a 1080p (or with
                                                --4k, 2160p; with --preview, a quick 480p to check the
@@ -159,7 +161,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
                     .filter(|s| s.offered())
                     .find(|s| s.label().replace(' ', "-").eq_ignore_ascii_case(&n.trim().replace(' ', "-")))
                     .copied()
-                    .ok_or("--style and --with take nocturne, pursuit, blackout, momento, noir, overcity, derelict, homeward, return, chamber, orbit, nebula, vigil, cinder, filmstrip, strata, canopy, tarn, glassmere, quiet-hours, deep-field, sunreel or mistlight")
+                    .ok_or("--style and --with take nocturne, pursuit, blackout, momento, noir, overcity, derelict, homeward, return, chamber, orbit, nebula, vigil, cinder, filmstrip, strata, canopy, tarn, glassmere, quiet-hours, deep-field, sunreel, mistlight or haar")
             };
             if let Some(n) = flag(&args, "--style") {
                 r.style = style_named(&n)?;
@@ -222,7 +224,8 @@ fn run(args: Vec<String>) -> Result<(), String> {
             println!("{} tracks, {} bars at {} bpm", p.tracks.len(), p.bars(), p.bpm);
             Document::new(p).save(&arg(2)?, &f)?;
         }
-        "resolve" => {
+        "resolve" | "finalcut" => {
+            let editor = if cmd == "finalcut" { Editor::FinalCut } else { Editor::Resolve };
             let mut f = fonts();
             let mut doc = open(&arg(1)?, &mut f)?;
             gallery_flags(&args, &mut doc)?;
@@ -236,12 +239,15 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 plan.bars()
             );
             let name = dd_gallery::export::version_name(&doc.project, std::time::SystemTime::now());
-            let out = export_for_resolve(&doc, &f, &arg(2)?, &name, args.iter().any(|a| a == "--stems"), &progress, &cancel)?;
+            let out = export_for(editor, &doc, &f, &arg(2)?, &name, args.iter().any(|a| a == "--stems"), &progress, &cancel)?;
             println!("{}", out.wav.display());
             if let Some(t) = &out.timeline {
                 println!("{}", t.display());
             }
-            println!("{}\n{}", out.markers.display(), out.cues.display());
+            if let Some(m) = &out.markers {
+                println!("{}", m.display());
+            }
+            println!("{}\n{}", out.cues.display(), out.kibble.display());
             for s in &out.stems {
                 println!("{}", s.display());
             }

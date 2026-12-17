@@ -24,7 +24,8 @@ pub(crate) enum Want {
     SaveMidi,
     ExportWav,
     Stems,
-    Resolve,
+    /// A gallery for this video editor.
+    Editor(dd_gallery::resolve::Editor),
     Video,
     PhotoFolder,
     /// Write this patch (as JSON) to the file chosen.
@@ -86,7 +87,7 @@ impl App {
             Want::SaveMidi => self.save_midi_to(path),
             Want::ExportWav => self.export_wav_to(path),
             Want::Stems => self.export_stems_to(path),
-            Want::Resolve => self.export_resolve_to(path),
+            Want::Editor(e) => self.export_editor_to(e, path),
             Want::Video => self.export_video_to(path),
             Want::PhotoFolder => {
                 // an order set by hand was for the folder before
