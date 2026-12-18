@@ -335,7 +335,10 @@ impl Track {
     /// Put `src`'s notes and controllers from `a` to `b` in place of this track's
     /// (none: leave it empty there). A note held into the span from before is cut where
     /// it begins, unless it is held right through it and `src` holds one right through it
-    /// too (the rain, a drone held from the start); the new notes end with the span.
+    /// too (the rain, a drone held from the start); the new notes end with the span. A
+    /// note of `src`'s held into the span from before it sounds from the span's start
+    /// (a chord held eight bars by a slow style may begin before the span and be all it
+    /// plays there), unless this track keeps one of that key held right through.
     pub fn replace_span(&mut self, a: u32, b: u32, src: Option<&Track>) {
         // a note struck in the span and held on past its end (a drone from the intro)
         // keeps sounding after it: what follows the span is left as it was
@@ -354,7 +357,21 @@ impl Track {
         }
         self.ctrls.retain(|c| c.tick < a || c.tick >= b);
         if let Some(src) = src {
-            self.notes.extend(src.notes.iter().filter(|n| n.start >= a && n.start < b).map(|n| Note { len: n.len.min(b - n.start), ..*n }));
+            let held: Vec<u8> = self.notes.iter().filter(|n| n.start < a && n.end() >= b).map(|n| n.key).collect();
+            let mut new: Vec<Note> = src
+                .notes
+                .iter()
+                .filter(|n| n.start < b && n.end() > a)
+                .filter(|n| n.start >= a || !held.contains(&n.key))
+                .map(|n| {
+                    let start = n.start.max(a);
+                    Note { start, len: n.end().min(b) - start, ..*n }
+                })
+                .collect();
+            // (two held in on one key both start the span: the longer stays)
+            new.sort_by_key(|n| (n.start, n.key, std::cmp::Reverse(n.len)));
+            new.dedup_by(|x, y| x.start == y.start && x.key == y.key && (x.start == a || y.start == a));
+            self.notes.extend(new);
             self.ctrls.extend(src.ctrls.iter().filter(|c| c.tick >= a && c.tick < b).copied());
         }
         // a tail joins a new note of its key still sounding at the span's end, so the
@@ -906,8 +923,10 @@ impl Project {
 
     /// Copy section `i` with its notes, its controllers and its tracks' bar levels,
     /// putting the copy straight before or after it; what follows moves up to make room.
-    /// A note held across where the copy goes is cut there, unless it is held to the end
-    /// (the rain): that is held to the new end.
+    /// A note held across where the copy goes is cut there and sounds on again after the
+    /// copy, unless it is held to the end (the rain): that is held to the new end. A
+    /// note held into the section from before it is in the copy from its start (a slow
+    /// style's chord held across sections).
     pub fn copy_section(&mut self, i: usize, after: bool) {
         let blocks = self.arrangement();
         let end = self.end_tick();
@@ -915,11 +934,23 @@ impl Project {
         let len = b - a;
         let at = if after { b } else { a };
         for t in self.tracks.iter_mut() {
+            // (one held to the end before the copy is held over it anyway)
             let seg: Vec<Note> = t
                 .notes
                 .iter()
-                .filter(|n| n.start >= a && n.start < b)
-                .map(|n| Note { start: n.start - a + at, len: n.len.min(b - n.start), ..*n })
+                .filter(|n| n.start < b && n.end() > a)
+                .filter(|n| n.start >= at || n.end() < end)
+                .map(|n| {
+                    let from = n.start.max(a);
+                    Note { start: from - a + at, len: n.end().min(b) - from, ..*n }
+                })
+                .collect();
+            // what a note held across where the copy goes had still to play, after it
+            let tails: Vec<Note> = t
+                .notes
+                .iter()
+                .filter(|n| n.start < at && n.end() > at && n.end() < end)
+                .map(|n| Note { start: at + len, len: n.end() - at, ..*n })
                 .collect();
             let seg_c: Vec<Ctrl> =
                 t.ctrls.iter().filter(|c| c.tick >= a && c.tick < b).map(|c| Ctrl { tick: c.tick - a + at, ..*c }).collect();
@@ -935,7 +966,12 @@ impl Project {
             for c in t.ctrls.iter_mut().filter(|c| c.tick >= at) {
                 c.tick += len;
             }
+            // (two held into the section on one key both start the copy: the longer stays)
+            let mut seg = seg;
+            seg.sort_by_key(|n| (n.start, n.key, std::cmp::Reverse(n.len)));
+            seg.dedup_by(|x, y| x.start == y.start && x.key == y.key && x.start == at);
             t.notes.extend(seg);
+            t.notes.extend(tails);
             t.notes.sort_by_key(|n| (n.start, n.key));
             t.ctrls.extend(seg_c);
             t.ctrls.sort_by_key(|c| c.tick);

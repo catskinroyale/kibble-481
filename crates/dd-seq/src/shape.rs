@@ -474,16 +474,25 @@ pub fn played<'a>(p: &Project, t: &'a Track) -> Cow<'a, [Note]> {
 }
 
 /// The style's ground, which the dials leave alone when they're turned for you: the
-/// drones, the beds of ambience and the sound effects.
+/// drones, the beds of ambience and the sound effects. (A drone's variety is turned all
+/// the same: see [`is_drone`].)
 pub fn is_ground(t: &Track) -> bool {
-    t.ambience || t.role == Some(crate::palette::Role::Drone) || kind(&t.source) == Kind::Effects
+    t.ambience || is_drone(t) || kind(&t.source) == Kind::Effects
+}
+
+/// A drone: ground, whose density and complexity stay straight up when the dials are
+/// turned for you, but whose variety turns (D66: it changes its shape slowly, layers
+/// blending in and its root moving for a while, rather than holding one sound).
+pub fn is_drone(t: &Track) -> bool {
+    t.role == Some(crate::palette::Role::Drone) && !t.ambience
 }
 
 /// Turn each track's dials somewhere new for a new seed (D36), so New notes brings a
 /// new texture as well as new notes: density and complexity each stay straight up a
 /// third of the time, else turn anywhere from well down to well up; variety (D66) stays
 /// at none two times in five, else turns up a little to over halfway, with a variant of
-/// its own. The drones and the beds of ambience are left as they are (they're the
+/// its own. The drones keep density and complexity straight up but have their variety
+/// turned; the beds of ambience and sound effects are left as they are (they're the
 /// style's ground).
 pub fn vary(p: &mut Project, seed: u64) {
     let mut rng = crate::rng::Rng::stream(seed, "dials");
@@ -494,6 +503,8 @@ pub fn vary(p: &mut Project, seed: u64) {
         let variant = (rng.next_u64() % 1_000_000) as u32 + 1;
         if !is_ground(t) {
             (t.density, t.complexity, t.variety, t.variant) = (d, c, v, variant);
+        } else if is_drone(t) {
+            (t.density, t.complexity, t.variety, t.variant) = (NEUTRAL, NEUTRAL, v, variant);
         } else {
             (t.density, t.complexity, t.variety) = (NEUTRAL, NEUTRAL, 0.0);
         }

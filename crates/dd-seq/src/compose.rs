@@ -4611,6 +4611,60 @@ mod section_tests {
         assert_eq!(lead(&p), lead(&q));
     }
 
+    /// A slow style holds its chords across sections: a copied section plays what the
+    /// section did all the way through, and new notes for a section (again and again)
+    /// leave something playing in it, never an empty section (Haar with Mistlight).
+    #[test]
+    fn held_chords_copy_and_rewrite_whole() {
+        // how much of `a..b` each track sounds through, in ticks
+        let cover = |p: &Project, a: u32, b: u32| -> Vec<u32> {
+            p.tracks
+                .iter()
+                .map(|t| {
+                    let mut on = vec![false; ((b - a) / 120) as usize];
+                    for n in &t.notes {
+                        for (k, x) in on.iter_mut().enumerate() {
+                            let tick = a + k as u32 * 120;
+                            *x |= n.start <= tick && n.end() > tick;
+                        }
+                    }
+                    on.iter().filter(|x| **x).count() as u32
+                })
+                .collect()
+        };
+        let mut r = Recipe { style: Style::Haar, with: [Some(Style::Mistlight), None], ..Recipe::random(3) };
+        Style::Haar.settle(&mut r);
+        let p = compose(&r, Style::Haar.tempo(), (4, 4), 24);
+        for i in 0..p.sections.len() {
+            let (a, b) = p.block_ticks()[i];
+            let before = cover(&p, a, b);
+            let mut c = p.clone();
+            c.copy_section(i, true);
+            let (ca, cb) = c.block_ticks()[i + 1];
+            // (at least: a note held to the piece's end is held over a copy after it)
+            let at_least = |now: Vec<u32>, what: &str| {
+                assert!(now.iter().zip(&before).all(|(n, b)| n >= b), "{what} of section {i}: {now:?} {before:?}");
+            };
+            at_least(cover(&c, ca, cb), "the copy");
+            at_least(cover(&c, a, b), "after its copy, the original");
+            let mut c = p.clone();
+            c.copy_section(i, false);
+            let (oa, ob) = c.block_ticks()[i + 1];
+            at_least(cover(&c, oa, ob), "after a copy before it, the original");
+            at_least(cover(&c, a, b), "the copy before");
+            let mut q = p.clone();
+            for seed in 0..4 {
+                assert!(regenerate_section(&mut q, i, 100 + seed));
+                let now = cover(&q, a, b);
+                for (t, (was, is)) in p.tracks.iter().zip(before.iter().zip(&now)) {
+                    if !t.ambience && *was > 0 {
+                        assert!(*is > 0, "{} silent in section {i} after new notes {seed}", t.name);
+                    }
+                }
+            }
+        }
+    }
+
     /// Copying or taking out a section keeps the rain falling to the end.
     #[test]
     fn copies_and_deletions_keep_the_rain() {

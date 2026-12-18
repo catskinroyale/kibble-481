@@ -1614,6 +1614,18 @@ no melody, change over many seconds, loop-friendly, 5 to 8 minutes.
 - On drums: fills at the end of every fourth bar, with a crash after; claps for snares;
   kicks pulled early.
 - Sound effects are left alone.
+- Held notes and chords (two bars or more) get their own treatment, added after the
+  first drone-style trials. Breaking a held pad into quaver figures suits Nocturne but
+  not a drone, and a drone held all the way changed little. So a held note is cut into
+  spans of two or four bars, the first left as written:
+  - over a drone, soft layers blend in (its fifth, an octave, the ninth), and further
+    up the drone moves for a span to the root a fourth or a third below, where the old
+    root is still a chord tone;
+  - in a held chord, a voice rises a step for a span, a layer goes above it, or it's
+    re-voiced.
+- Drones were left out of New notes and Remix as the style's ground. They now get
+  their variety turned (density and complexity stay straight up), so a drone changes
+  shape slowly through the piece.
 - How it fits with the other dials:
   - Everything stays in the piece's scale and within the written notes' time (a grace or
     an anticipation just before).
@@ -1646,3 +1658,16 @@ no melody, change over many seconds, loop-friendly, 5 to 8 minutes.
   they still showed the mashup's styles numbered, and the Style pane looked unchanged.
   Undo and redo now set them from the piece brought back (`MashupPick::follow`), and let
   go of the calculator's proposal and any name being edited.
+
+## D68 — Sections copied or written again keep notes held across them (2026-12-18)
+
+- Copying a section, and New notes for a section, took only the notes that *start* in
+  it. Slow styles hold their chords across sections (Mistlight's and Haar's change about
+  every eight bars), so a copy lost what was held into it: half a section empty. New
+  notes for a section often found no note starting in it, which left it silent.
+- Now a note held into the section from before plays from the section's start, in a copy
+  and in new notes (`Track::replace_span`), unless the track keeps a note of that key
+  held right through. A note held across where a copy goes sounds on after the copy.
+- Seen in a Haar and Mistlight mashup. Checked for every section of one: a copy, before
+  or after, plays at least what the section did, and new notes four times running never
+  leave a track silent that played there.

@@ -388,7 +388,8 @@ writes a new seed, key and mode to the sections as they stand. With **Vary dials
 of the time left straight up), and its variety up a little to over halfway (two times in
 five left at none), so a new seed brings a new texture as well as new notes:
 one take sparse and bare in open fifths, the next busy with arpeggios and passing notes.
-The drones and the ambience are left as they are. A new piece in the same style keeps its
+The drones keep density and complexity straight up but get a variety of their own; the
+ambience is left as it is. A new piece in the same style keeps its
 ambience as you set it.
 
 It follows the tempo, metre and length. Change any of them and a composed piece is written
@@ -441,8 +442,9 @@ one back. The further the slider goes, the more changes, and in bigger ways:
   piece's key and sections (up to over half of them at 100%). The piece then counts as
   edited.
 
-The drones, the beds of ambience and the sound effects are the style's ground and are
-left as they are. From the command line, `--remix 70` remixes a newly composed piece by
+The drones are the style's ground: only their variety turns (so they change shape
+slowly), and they never drop out or get new notes. The beds of ambience and the sound
+effects are left as they are. From the command line, `--remix 70` remixes a newly composed piece by
 70%.
 
 ## The instrument
@@ -580,6 +582,13 @@ Load any other `.sf2` from the Sound tab.
     a strum, or given a suspension (a middle note a step up, falling back halfway
     through). Past halfway, a held chord breaks into a figure over its held bass (up,
     down, up and down, or low-high-middle-high), in quavers, or semiquavers near the top.
+  - **held notes and chords** (two bars or more: a drone, a pad): cut into spans of two
+    or four bars, the first as written, with something blending in over the others for
+    a while. Over a drone, a soft layer (its fifth, the octave above or below, the
+    ninth); further up, the drone itself moves for a span to a root a fourth or a third
+    below (the old root still in the new one's chord) and back. In a held chord, a voice
+    rises a step for a span, a layer is added above it, or it's voiced another way. A
+    drone changes its shape slowly rather than holding one sound all the way through.
   - **drums**: a fill at the end of every fourth bar (snare into the toms) and a crash
     on the bar after; a snare hit as a clap; a kick pulled a quaver early.
   - **sound effects** are left as they are.

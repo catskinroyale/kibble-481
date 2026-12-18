@@ -13,13 +13,14 @@
 //! - from 60%, new notes: some tracks (more the further it goes, up to over half) are
 //!   written again with a new seed, in the piece's key and sections.
 //!
-//! The drones, the beds of ambience and the sound effects are the style's ground and are
-//! left as they are. The same piece, amount and seed always remix the same way.
+//! The drones are the style's ground: only their variety turns (D66: a drone changes its
+//! shape slowly), and they never drop out or get new notes. The beds of ambience and the
+//! sound effects are left as they are. The same piece, amount and seed always remix the same way.
 
 use crate::compose::compose_plan;
 use crate::project::{Project, level_at, set_level};
 use crate::rng::Rng;
-use crate::shape::is_ground;
+use crate::shape::{is_drone, is_ground};
 
 /// What a remix changed, to say so.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -61,15 +62,19 @@ pub fn remix(p: &mut Project, amount: f32, seed: u64) -> Remixed {
     }
     let mut rng = Rng::stream(seed, "remix");
     // ------------------------------------------------ the dials
-    for t in p.tracks.iter_mut().filter(|t| !is_ground(t) && !t.notes.is_empty()) {
+    for t in p.tracks.iter_mut().filter(|t| (!is_ground(t) || is_drone(t)) && !t.notes.is_empty()) {
+        let drone = is_drone(t);
         // (density and complexity by the square of the amount: near straight up a
         // little of either is already heard)
         let mut turn = |cur: f32, lo: f64, hi: f64, by: f64| {
             let to = rng.range_f(lo, hi);
             ((cur as f64 + (to - cur as f64) * by) * 100.0).round() as f32 / 100.0
         };
-        t.density = turn(t.density, 0.12, 0.9, a * a);
-        t.complexity = turn(t.complexity, 0.12, 0.92, a * a);
+        // (a drone's only its variety: it stays the ground under the rest)
+        if !drone {
+            t.density = turn(t.density, 0.12, 0.9, a * a);
+            t.complexity = turn(t.complexity, 0.12, 0.92, a * a);
+        }
         let none = crate::variety::is_none(&t.variety);
         t.variety = turn(t.variety, 0.25, 1.0, a);
         if none || rng.chance(a) {
@@ -224,7 +229,10 @@ mod tests {
             new += out.rewritten.len();
             // (a mashup's drones take their turns like the rest: their levels may change)
             for (t, o) in q.tracks.iter().zip(&p.tracks).filter(|(t, _)| is_ground(t)) {
-                assert_eq!((&t.notes, t.density, t.complexity, t.variety), (&o.notes, o.density, o.complexity, o.variety), "{}", t.name);
+                assert_eq!((&t.notes, t.density, t.complexity), (&o.notes, o.density, o.complexity), "{}", t.name);
+                if !is_drone(t) {
+                    assert_eq!(t.variety, o.variety, "{}", t.name);
+                }
             }
             // never everything dropped out at once
             for s in &q.sections {

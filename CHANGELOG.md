@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.16.2 — 2026-12-18
+
+- **Copying a section no longer leaves half of it empty**, and **New notes for a
+  section no longer empties it**. Slow styles such as Mistlight and Haar hold their
+  chords across sections. Only notes that started inside the section were being taken,
+  so the held ones were lost. A note held into a section now plays from its start, in a
+  copy and in new notes.
+- **Variety for drones and held pads**: a note or chord held two bars or more is cut
+  into spans of two or four bars, the first left as written, with something blending
+  in over the others for a while.
+  - Over a drone: a soft layer (its fifth, an octave, the ninth). Further up, the drone
+    moves for a span to a root a fourth or a third below and back.
+  - In a held chord: a voice rising a step for a span, a layer above it, or another
+    voicing. Held pads are no longer broken into quaver figures.
+- New notes and Remix now turn the drones' variety too (only that: they stay the
+  ground), so a drone changes its shape slowly through the piece.
+
 ## 0.16.1 — 2026-12-18
 
 - **Variety**, a third dial on every track beside density and complexity (**Vary**).

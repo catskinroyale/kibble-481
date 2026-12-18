@@ -14,6 +14,14 @@
 //!   through), and past halfway, a held chord broken into a figure over its held bass
 //!   (up, down, up and down, or low-high-middle-high), in quavers or, near the top,
 //!   semiquavers;
+//! - **a held note or chord** (two bars or more: a drone, a pad): cut into spans of
+//!   two or four bars (one in a short one), the first as written, and in the others
+//!   something blending in for a while. Under a drone: a soft layer (its fifth, the
+//!   octave above or below, the ninth), or the drone itself moving for a span to a
+//!   root a fourth or a third below (its old root still in the new one's chord) and
+//!   back. In a held chord: a voice a step up for a span (a long suspension), a layer
+//!   above its top, or past halfway the chord voiced another way. So a drone changes
+//!   its shape slowly rather than holding one sound all the way;
 //! - **drums**: a fill at the end of every fourth bar (snare into the toms, from the
 //!   last beat, or the last two near the top) and a crash on the bar after it, a snare
 //!   hit as a clap, a kick on a beat pulled a quaver early;
@@ -165,6 +173,10 @@ fn pitched(notes: &[Note], v: f64, variant: u32, bar: u32, beat: u32, sc: &[bool
 
     // ------------------------------------------------ note by note, chord by chord
     for (ci, ch) in chords.iter().enumerate() {
+        if ch.iter().all(|&i| notes[i].len >= 2 * bar && !done[i]) {
+            held(notes, ch, v, variant, bar, sc, &mut out);
+            continue;
+        }
         if ch.len() == 1 {
             let i = ch[0];
             if done[i] {
@@ -299,6 +311,105 @@ fn pitched(notes: &[Note], v: f64, variant: u32, bar: u32, beat: u32, sc: &[bool
     out
 }
 
+/// A held note or chord (a drone, a pad) varied span by span: see the module's notes.
+fn held(notes: &[Note], ch: &[usize], v: f64, variant: u32, bar: u32, sc: &[bool; 12], out: &mut Vec<(Note, Option<usize>)>) {
+    let h = |a: u32, b: u32, salt: u32| hash(a, b, salt, variant);
+    let mut by_pitch: Vec<usize> = ch.to_vec();
+    by_pitch.sort_by_key(|&i| notes[i].key);
+    let (lo, hi) = (by_pitch[0], by_pitch[by_pitch.len() - 1]);
+    let start = notes[lo].start;
+    let len = ch.iter().map(|&i| notes[i].len).min().unwrap_or(0);
+    let salt = notes[lo].key as u32;
+    let span = if len < 4 * bar {
+        bar
+    } else if h(start, salt, 40) < 0.5 || len < 8 * bar {
+        2 * bar
+    } else {
+        4 * bar
+    };
+    let spans = len.div_ceil(span) as usize;
+    // each note's key span by span (the first as written), and the layers added
+    let mut keys: Vec<Vec<u8>> = by_pitch.iter().map(|&i| vec![notes[i].key; spans]).collect();
+    let mut layers: Vec<Note> = Vec::new();
+    let single = by_pitch.len() == 1;
+    #[allow(clippy::needless_range_loop)]
+    for k in 1..spans {
+        let at = start + k as u32 * span;
+        let r = h(at, salt, 41);
+        let pick = h(at, salt, 42);
+        // a layer reaching over one span or two
+        let reach = if h(at, salt, 43) < 0.5 { span } else { 2 * span };
+        let layer_end = (at + reach).min(start + len);
+        let mut layer = |key: Option<u8>, x: f64| {
+            if let Some(key) = key.filter(|k| (24..=108).contains(k))
+                && !by_pitch.iter().any(|&i| notes[i].key == key)
+            {
+                layers.push(Note { start: at, len: layer_end - at, key, vel: scale(notes[hi].vel, x) });
+            }
+        };
+        if single {
+            let key = notes[lo].key;
+            if r < 0.55 * v {
+                // a soft layer over the drone (or a sub octave under it)
+                let to = match (pick * 5.0) as usize {
+                    0 => along(key, 4, sc),
+                    1 => key.checked_add(12),
+                    2 => key.checked_sub(12),
+                    3 => along(key, 8, sc),
+                    _ => along(key, 4, sc).and_then(|k| k.checked_add(12)),
+                };
+                layer(to, 0.6);
+            } else if v > 0.3 && r < 0.55 * v + (v - 0.3) * 0.6 {
+                // the drone moves for a span: a fourth or a third below, its old root
+                // still in the new one's chord
+                if let Some(to) = along(key, if pick < 0.6 { -3 } else { -2 }, sc).filter(|k| *k >= 24) {
+                    keys[0][k] = to;
+                }
+            }
+        } else if r < 0.45 * v {
+            // a voice a step up for the span, falling back after: a long suspension
+            let voice = if by_pitch.len() >= 3 { 1 + (pick * (by_pitch.len() - 2) as f64) as usize } else { by_pitch.len() - 1 };
+            let key = notes[by_pitch[voice]].key;
+            if let Some(up) = along(key, 1, sc).filter(|u| !by_pitch.iter().any(|&i| notes[i].key == *u)) {
+                keys[voice][k] = up;
+            }
+        } else if r < 0.8 * v {
+            // a layer above the top: the octave, or the scale's third above it
+            let top = notes[hi].key;
+            layer(if pick < 0.5 { top.checked_add(12) } else { along(top, 2, sc) }, 0.55);
+        } else if v > 0.5 && r < 0.8 * v + (v - 0.5) * 0.4 {
+            // voiced another way for the span: its bass up the octave
+            let up = notes[lo].key as i32 + 12;
+            if up <= 108 && !by_pitch.iter().any(|&i| notes[i].key as i32 == up) {
+                keys[0][k] = up as u8;
+            }
+        }
+    }
+    // each note as runs of one key: as written where nothing changed
+    for (j, &i) in by_pitch.iter().enumerate() {
+        let n = notes[i];
+        if keys[j].iter().all(|&k| k == n.key) {
+            out.push((n, Some(i)));
+            continue;
+        }
+        let mut k = 0;
+        while k < spans {
+            let key = keys[j][k];
+            let mut z = k + 1;
+            while z < spans && keys[j][z] == key {
+                z += 1;
+            }
+            let a = n.start + k as u32 * span;
+            let b = if z == spans { n.end() } else { n.start + z as u32 * span };
+            if b > a {
+                out.push((Note { start: a, len: b - a, key, ..n }, None));
+            }
+            k = z;
+        }
+    }
+    out.extend(layers.into_iter().map(|l| (l, None)));
+}
+
 fn drums(notes: &[Note], v: f64, variant: u32, bar: u32, beat: u32) -> Vec<(Note, Option<usize>)> {
     let h = |a: u32, b: u32, salt: u32| hash(a, b, salt, variant);
     let s16 = (beat / 4).max(1);
@@ -429,6 +540,37 @@ mod tests {
         assert!(out.iter().any(|(n, _)| n.key == 60), "the bass up the octave");
         assert!(out.iter().any(|(n, _)| n.start % 3840 == 60), "rolled");
         assert!(out.iter().all(|(n, _)| C_MAJOR[(n.key % 12) as usize]));
+    }
+
+    /// A held drone changes its shape span by span: layers blend in over it, and further
+    /// up it moves to another root for a while; the first span as written, everything in
+    /// the scale and inside the drone's time. A held chord's voices move too.
+    #[test]
+    fn drones_change_shape() {
+        let drone = vec![n(0, 32 * 3840, 41)];
+        let none = vary(&drone, &synth(), 0.0, 1, 3840, 960, &C_MAJOR);
+        assert_eq!(changed(&none), 0);
+        let (mut layers, mut moves) = (0, 0);
+        for variant in 0..12 {
+            let out = vary(&drone, &synth(), 0.9, variant, 3840, 960, &C_MAJOR);
+            assert!(out.iter().all(|(n, _)| C_MAJOR[(n.key % 12) as usize] && n.end() <= 32 * 3840));
+            // as written at first
+            assert!(out.iter().any(|(n, _)| n.start == 0 && n.key == 41));
+            assert!(!out.iter().any(|(n, _)| n.start == 0 && n.key != 41));
+            layers += out.iter().filter(|(n, _)| n.start > 0 && n.key > 41).count();
+            moves += out.iter().filter(|(n, _)| n.key == 36 || n.key == 38).count();
+            // the drone sounds all the way
+            for bar in 0..32 {
+                let t = bar * 3840 + 100;
+                assert!(out.iter().any(|(n, _)| n.start <= t && n.end() > t && n.key <= 41), "{variant}: bar {bar}");
+            }
+        }
+        assert!(layers > 12 && moves > 4, "{layers} {moves}");
+        let pad: Vec<Note> = [48, 55, 60, 64].iter().map(|&k| n(0, 16 * 3840, k)).collect();
+        let out = vary(&pad, &synth(), 0.8, 2, 3840, 960, &C_MAJOR);
+        assert!(changed(&out) > 0);
+        // (no quaver figures in a held pad)
+        assert!(out.iter().all(|(n, _)| n.start % 3840 == 0));
     }
 
     /// Drums get fills at the ends of phrases, and a crash after.
