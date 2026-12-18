@@ -540,6 +540,11 @@ mod tests {
         let p = plan();
         let x = fcpxml(&p, &photos, Path::new("/t.wav"), p.audio(), &gallery(1.0, Transition::Cut, 25), "T", Editor::Resolve);
         assert!(x.find("name=\"c.jpg\"").unwrap() < x.find("name=\"a.jpg\"").unwrap());
+        // photos left out aren't in it, in any order
+        g.left_out = vec!["a.jpg".into()];
+        assert_eq!(names(g.photos().unwrap()), ["c.jpg", "b.jpg", "new.jpg"]);
+        g.order = PhotoOrder::Name;
+        assert_eq!(names(g.photos().unwrap()), ["b.jpg", "c.jpg", "new.jpg"]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

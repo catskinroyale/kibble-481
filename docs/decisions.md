@@ -836,7 +836,7 @@ thumbnails to drag into order, saved on closing; no removing photos yet.
   folder's photos in the names' order, any it doesn't name (added since) after, by name;
   names of photos gone are passed over. Choosing another folder clears it. Older
   documents open as before (empty is left out of the file).
-- **Thumbnails** (`reorder.rs`): decoded on up to four background threads to 320 px at
+- **Thumbnails** (`reorder.rs`): decoded on up to four background threads to 320 px (512 since D69) at
   most, turned as the camera's EXIF says, by the `image` crate (already in the build
   through eframe; JPEG, PNG, TIFF, WebP, BMP, GIF), or ffmpeg where it's there for the
   rest (HEIC, raw). The pane opens at once and fills in.
@@ -1671,3 +1671,26 @@ no melody, change over many seconds, loop-friendly, 5 to 8 minutes.
 - Seen in a Haar and Mistlight mashup. Checked for every section of one: a copy, before
   or after, plays at least what the section did, and new notes four times running never
   leave a track silent that played there.
+
+## D69 — Reorder images: two rows, timings, photos left out, a pane that grows (2026-12-18)
+
+Asked for: drag bars on the Reorder images pane, the pictures growing as it's dragged
+out, rough timings on each image, photos removed from the pane and added from the
+folder, the timeline in a top row and photos not in it in a bottom row, dragged between.
+
+- **Left out** (`Slideshow::left_out`): file names, like `arranged`, applied in every
+  order by `Slideshow::photos`, so the calculator, both exports, the video and the CLI
+  all leave them out. Choosing another folder clears it. Photos are never deleted from
+  disk: leaving one out only takes it off the timeline.
+- **Adding photos**: "the current working directory" taken as the gallery's photo folder
+  (the app has no other working folder). Photos copied into it since the pane opened join
+  the timeline's end on **Look in the folder again**, as the exports already treat photos
+  the order doesn't name.
+- **Timings** come from the gallery's own plan (`doc::plan` for as many photos as the
+  timeline holds), worked out again when that count changes. They're approximate
+  because the plan follows the music's accents and the score can change after.
+- **The pane** is still a modal, sized by hand: bars on its right and bottom edges and
+  a grip at its corner. It stays centred, so each edge moves by half the change in size.
+  The tiles scale with the pane's size against a reference of 1100 × 720 points (0.6 to
+  3 times), and the size is remembered for the session. Thumbnails are now read at
+  512 px for the larger tiles. A bar between the rows shares their height.

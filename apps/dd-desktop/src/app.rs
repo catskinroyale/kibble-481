@@ -389,6 +389,10 @@ impl App {
             if let Some(dir) = std::env::var_os("KIBBLE_SCREENSHOT_PHOTOS") {
                 app.doc.gallery.folder = Some(dir.into());
             }
+            // (the last two left out, to show both rows)
+            let photos = app.doc.gallery.photos().unwrap_or_default();
+            let names = photos.iter().rev().take(2).filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()));
+            app.doc.gallery.left_out = names.collect();
             app.open_reorder(&cc.egui_ctx);
         }
         if let Some(snap) = &app.snapshot {
@@ -1376,7 +1380,18 @@ impl App {
         let Some(folder) = &g.folder else { return };
         let base = if g.order == dd_gallery::resolve::PhotoOrder::Custom { dd_gallery::resolve::PhotoOrder::Name } else { g.order };
         match (g.photos(), dd_gallery::resolve::photos(folder, base)) {
-            (Ok(now), Ok(listed)) if !now.is_empty() => self.reorder = Some(crate::reorder::Reorder::new(ctx, now, listed)),
+            (Ok(now), Ok(listed)) if !listed.is_empty() => {
+                // those left out, in the order they were left out
+                let mut left_out: Vec<_> = listed.iter().filter(|p| g.is_left_out(p)).cloned().collect();
+                let rank = |p: &std::path::Path| {
+                    let n = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    g.left_out.iter().position(|l| *l == n)
+                };
+                left_out.sort_by_key(|p| rank(p));
+                let rows = crate::reorder::Rows { timeline: now, left_out };
+                let (project, gallery) = (self.doc.project.clone(), g.clone());
+                self.reorder = Some(crate::reorder::Reorder::new(ctx, rows, folder.clone(), base, listed, project, gallery));
+            }
             (Err(e), _) | (_, Err(e)) => self.status = e,
             _ => self.status = "No photos in the folder".into(),
         }
@@ -1856,11 +1871,18 @@ impl eframe::App for App {
         if let Some(r) = &mut self.reorder
             && let Some(done) = r.show(&ctx)
         {
-            if let crate::reorder::Outcome::Save(order) = done {
+            if let crate::reorder::Outcome::Save { order, left_out } = done {
+                let names = |v: &[std::path::PathBuf]| -> Vec<String> {
+                    v.iter().filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).collect()
+                };
                 let g = &mut self.doc.gallery;
-                g.arranged = order.iter().filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).collect();
+                g.arranged = names(&order);
+                g.left_out = names(&left_out);
                 g.order = dd_gallery::resolve::PhotoOrder::Custom;
-                self.status = format!("The gallery's {} photos are in your order now", order.len());
+                self.status = match left_out.len() {
+                    0 => format!("The gallery's {} photos are in your order now", order.len()),
+                    k => format!("The gallery's {} photos are in your order now, {k} left out", order.len()),
+                };
             }
             self.reorder = None;
         }

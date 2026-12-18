@@ -781,10 +781,21 @@ sort together and never overwrite each other (stems and the gallery export's fil
   the sections as they are hold every photo, instead of changing them. With the photos
   counted, the plan places every one the score holds, following the music only in where
   each change falls.
-- **Reorder images** (Plan and export): the folder's photos as thumbnails in a pane;
-  drag them into the order you want (or right-click one to send it to the front or the
-  end, or click one and move it with ← →; the first opens the gallery), then **Save and
-  close**. Both exports use that order (**Your order** under Photos); photos added later go at the end.
+- **Reorder images** (Plan and export): the folder's photos as thumbnails in a pane, in
+  two rows.
+  - **The timeline** (above): drag the photos into the order you want, or right-click
+    one to send it to the front or the end, or click one and move it with ← →. The first
+    opens the gallery. Under each is roughly when it appears in the score as it stands,
+    and for how long. Those past what the score holds are marked **Not shown**.
+  - **Left out** (below): the folder's photos that aren't in the timeline. Drag a photo
+    down to take it out (or select it and press Delete, or **Leave out**), and up to put
+    it back where you drop it (or Return, or **Put back**).
+  - **Look in the folder again** picks up photos copied into the folder since; they join
+    the timeline's end. **Folder order** puts the timeline back in the folder's order.
+  - Drag the pane's edges or its corner to make it, and the pictures, bigger. The bar
+    between the rows gives either more room.
+  - **Save and close**: both exports use that order (**Your order** under Photos) and
+    leave out what you left out. Photos added to the folder later go at the end.
 - **Gallery as HD or 4K video** (Export menu, or **Export video** at the foot of Plan and
   export, three buttons badged **SD** for the quick preview, **1080** and **4K**): the same photos over the
   soundtrack as a finished 1920×1080 (HD) or 3840×2160 (4K UHD) H.264 video (`.mp4` or `.mov`, AAC audio, Rec. 709)

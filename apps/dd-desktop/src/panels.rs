@@ -1642,7 +1642,12 @@ impl App {
                 });
                 if let Some(d) = &g.folder {
                     ui.label(
-                        egui::RichText::new(format!("{} photos in {}", photos.len(), d.display())).font(t.font(10.5)).color(t.text_dim),
+                        egui::RichText::new(match g.left_out.len() {
+                            0 => format!("{} photos in {}", photos.len(), d.display()),
+                            k => format!("{} photos in {}, {k} left out", photos.len(), d.display()),
+                        })
+                        .font(t.font(10.5))
+                        .color(t.text_dim),
                     );
                 }
                 ui.horizontal(|ui| {
@@ -2245,7 +2250,7 @@ impl App {
                 ui.horizontal(|ui| {
                     if ui
                         .add_enabled(!photos.is_empty(), egui::Button::new("Reorder images…"))
-                        .on_hover_text("Drag the photos' thumbnails into the order you want: your strongest first, say")
+                        .on_hover_text("Drag the photos' thumbnails into the order you want (your strongest first, say), see when each appears, and leave some out")
                         .on_disabled_hover_text("Choose a photo folder first")
                         .clicked()
                     {

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.3 — 2026-12-18
+
+- **Reorder images** has two rows: the timeline above and the photos left out below. Drag
+  photos between them to take them out of the gallery or put them back.
+  - Each picture in the timeline shows roughly when it appears and for how long, and
+    those past what the score holds are marked Not shown.
+  - **Look in the folder again** adds photos copied into the folder since.
+  - Drag the pane's edges or corner to make it and the pictures bigger; a bar between
+    the rows shares their height.
+  - Both exports, the video and the CLI leave out what you left out.
+
 ## 0.16.2 — 2026-12-18
 
 - **Copying a section no longer leaves half of it empty**, and **New notes for a

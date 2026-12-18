@@ -216,6 +216,10 @@ pub struct Slideshow {
     /// The photos' file names in the order set by hand (`PhotoOrder::Custom`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub arranged: Vec<String>,
+    /// The folder's photos taken out of the timeline (file names), whatever the order;
+    /// set in Reorder images, cleared with a new folder.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<String>,
     /// Frames a second of the exported timeline and markers.
     pub fps: u32,
     /// The video export's frame size.
@@ -245,6 +249,7 @@ impl Default for Slideshow {
             folder: None,
             order: crate::resolve::PhotoOrder::Name,
             arranged: Vec::new(),
+            left_out: Vec::new(),
             fps: 25,
             video: VideoSize::Hd,
         }
@@ -252,12 +257,18 @@ impl Default for Slideshow {
 }
 
 impl Slideshow {
-    /// The photos to show, in order: the folder's, by name, date or as set by hand (none
-    /// without a folder).
+    /// The photos to show, in order: the folder's, by name, date or as set by hand, less
+    /// those left out (none without a folder).
     pub fn photos(&self) -> Result<Vec<std::path::PathBuf>, String> {
         let Some(folder) = &self.folder else { return Ok(Vec::new()) };
-        let found = crate::resolve::photos(folder, self.order)?;
+        let mut found = crate::resolve::photos(folder, self.order)?;
+        found.retain(|p| !self.is_left_out(p));
         Ok(if self.order == crate::resolve::PhotoOrder::Custom { crate::resolve::arrange(found, &self.arranged) } else { found })
+    }
+
+    /// Whether a photo of the folder is taken out of the timeline.
+    pub fn is_left_out(&self, photo: &std::path::Path) -> bool {
+        photo.file_name().and_then(|n| n.to_str()).is_some_and(|n| self.left_out.iter().any(|l| l == n))
     }
 
     /// Whether the images change only on bar lines counted from the start (not exact

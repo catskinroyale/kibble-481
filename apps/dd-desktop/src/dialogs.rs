@@ -94,6 +94,7 @@ impl App {
                 let g = &mut self.doc.gallery;
                 if g.folder.as_ref() != Some(&path) {
                     g.arranged.clear();
+                    g.left_out.clear();
                     if g.order == dd_gallery::resolve::PhotoOrder::Custom {
                         g.order = dd_gallery::resolve::PhotoOrder::Name;
                     }
