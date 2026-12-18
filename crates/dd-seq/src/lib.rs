@@ -28,6 +28,7 @@ pub mod palette;
 pub mod project;
 mod quiet_hours;
 pub mod record;
+pub mod remix;
 pub mod render;
 pub mod rng;
 pub mod shape;
@@ -35,6 +36,7 @@ mod strata;
 mod sunreel;
 mod tarn;
 pub mod timeline;
+pub mod variety;
 mod vigil;
 
 #[cfg(test)]

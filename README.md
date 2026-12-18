@@ -385,7 +385,8 @@ sections in whole chords, sometimes after an Intro (always in Noir), opening wit
 one Night shift, never the same kind twice running, and ending on a Fade. **New notes**
 writes a new seed, key and mode to the sections as they stand. With **Vary dials** lit
 (the default) both also turn each track's density and complexity somewhere new (a third
-of the time left straight up), so a new seed brings a new texture as well as new notes:
+of the time left straight up), and its variety up a little to over halfway (two times in
+five left at none), so a new seed brings a new texture as well as new notes:
 one take sparse and bare in open fifths, the next busy with arpeggios and passing notes.
 The drones and the ambience are left as they are. A new piece in the same style keeps its
 ambience as you set it.
@@ -421,6 +422,28 @@ with the same name is numbered, and one saved already isn't added twice). Click 
 one to make it again (it's lit while the piece is that mashup), × to take it out of the
 list. From the command line: `kibble-481-cli compose
 out.kibble --style tarn --with deep-field` (or `--with canopy,pursuit` for three).
+
+### Remix
+
+The **Remix** pane, under the Style pane, makes the piece (a mashup or a single style)
+into another one from where it is. Set how far with the slider, from **slight** to
+**radical**, and press **🔀 Remix**. Press it again for another remix; ⌘Z brings the last
+one back. The further the slider goes, the more changes, and in bigger ways:
+
+- **Any amount**: every track's dials turn toward somewhere new. Variety turns by the
+  amount, density and complexity by less (a little of either is heard at once), and a
+  track may get another set of variations. Toward 0 they're only nudged.
+- **From 30%**: in a mashup, other styles lead some of the sections (the turns drawn
+  again).
+- **From 45%**: breakdowns. In some sections a few tracks drop out, fading out over a
+  bar and back in at its end; most always keep playing.
+- **From 60%**: new notes. Some tracks are written again with a new seed, in the
+  piece's key and sections (up to over half of them at 100%). The piece then counts as
+  edited.
+
+The drones, the beds of ambience and the sound effects are the style's ground and are
+left as they are. From the command line, `--remix 70` remixes a newly composed piece by
+70%.
 
 ## The instrument
 
@@ -529,8 +552,9 @@ Load any other `.sf2` from the Sound tab.
   drag the end to resize; double-click or right-click to delete; ⇧-drag to select. ↑ ↓
   transpose (⇧ by octaves), ← → nudge, Q quantise (⇧Q ends too), ⌘D duplicate, ⌘C ⌘V
   copy and paste at the playhead. The other tracks show faintly behind.
-- **Density and complexity**: two small dials on each track, beside its mute (over solo).
-  Straight up plays the notes as written; the written notes never change. **Density**
+- **Density, complexity and variety**: three small dials on each track, beside its mute
+  (over solo). Density and complexity straight up, and variety all the way left, play
+  the notes as written; the written notes never change. **Density**
   left leaves out the weakest notes first (off the beat, short and soft), down to about
   the strongest sixth, and near the end lets the few left ring on into the space; right
   fills the gaps, striking held notes again and echoing hits, on the quavers and then the
@@ -542,9 +566,31 @@ Load any other `.sf2` from the Sound tab.
   then colours chords with the scale's next note above their top (sevenths, ninths),
   harmonises a melody a third below and fills its leaps with passing notes, all in the
   piece's key and mode (on a drum kit: fewer drums, the kick and snare kept; then soft
-  ghost notes). The roll
-  shows notes left out faded and notes added as outlines; playback, WAV and MIDI export
-  play them as heard. Double-click a dial to put it back.
+  ghost notes).
+
+  **Variety** (Vary) changes the notes themselves, where the other two play more or
+  fewer of them. It's how a style becomes a place to start from rather than a finished
+  piece. Turned up, more and more notes change, and in bigger ways:
+  - **a line**: a note moves to its neighbour in the key (off the beat) or a third away
+    (on it; a bass line jumps the octave instead). Notes gain grace notes, turns on long
+    notes, and anticipations a quaver early. A bar of a melody goes up or down the
+    octave; past halfway, a bar can be turned upside down (its intervals mirrored in
+    the key) or played backwards.
+  - **chords**: voiced another way (the bass up the octave or the top down), rolled like
+    a strum, or given a suspension (a middle note a step up, falling back halfway
+    through). Past halfway, a held chord breaks into a figure over its held bass (up,
+    down, up and down, or low-high-middle-high), in quavers, or semiquavers near the top.
+  - **drums**: a fill at the end of every fourth bar (snare into the toms) and a crash
+    on the bar after; a snare hit as a clap; a kick pulled a quaver early.
+  - **sound effects** are left as they are.
+
+  Everything stays in the piece's key and mode. Density and complexity then work on the
+  notes as varied. Each track has its own set of variations, and New notes and Remix
+  choose others.
+
+  The roll shows notes left out (or varied) faded, and notes added (or what they were
+  varied to) as outlines. Playback, WAV and MIDI export play them as heard. Double-click
+  a dial to put it back.
 - **Pachinko** (Effects tab): two note gates, A and B, after a eurorack random-gate
   module, in one box with their Routing grid. Each drops a ball every step (1/16, 1/8, 1/4 or a bar); it lands left with the
   **Chance** set, else right. Route a track (the Routing grid beside them) to a unit's
@@ -784,11 +830,14 @@ the `.kibble` in the app to hear and edit it (File › Open…), or render it be
 - `--key` sets the tonic, 0 to 11 from C: 0 C, 2 D, 4 E, 5 F, 7 G, 9 A. Styles with a key
   of their own (Return, Orbit, Canopy, Tarn, Glassmere, Quiet Hours, Deep Field, Sunreel, Mistlight, Haar) set it
   first; `--key` after that moves it.
-- `--with` mashes one or two more styles up under the first (see Mashups):
+- `--with` mashes one or two more styles up under the first (see Mashups).
+- `--remix` remixes the new piece by 1 (slightly) to 100 (radically), with its seed (see
+  Remix):
 
 ```sh
 kibble-481-cli compose drift.kibble --style tarn --with deep-field
 kibble-481-cli compose chase.kibble --style nocturne --with canopy,pursuit --bpm 70 --key 2
+kibble-481-cli compose remixed.kibble --style nocturne --with tarn --seed 7 --remix 70
 ```
 
 `kibble-481-cli demo rain.kibble` writes the hand-written starter, Rain on Neon.

@@ -12,9 +12,10 @@ use dd_seq::fonts::{FontBank, soundfont_dir};
 const USAGE: &str = "kibble-481-cli: Kibble-481 from the command line
 
   kibble-481-cli demo <out.kibble>                 write the hand-written scene, Rain on Neon
-  kibble-481-cli compose <out.kibble> [--style nocturne|pursuit|blackout|momento|noir|overcity|derelict|homeward|return|chamber|orbit|nebula|vigil|cinder|filmstrip|strata|canopy|tarn|glassmere|quiet-hours|deep-field|sunreel|mistlight|haar] [--with <style>[,<style>]] [--seed <n>] [--bpm <n>] [--bars <n>] [--key <0-11>]
+  kibble-481-cli compose <out.kibble> [--style nocturne|pursuit|blackout|momento|noir|overcity|derelict|homeward|return|chamber|orbit|nebula|vigil|cinder|filmstrip|strata|canopy|tarn|glassmere|quiet-hours|deep-field|sunreel|mistlight|haar] [--with <style>[,<style>]] [--seed <n>] [--bpm <n>] [--bars <n>] [--key <0-11>] [--remix <0-100>]
                                                compose a new piece (a random seed if none given);
-                                               --with mashes up one or two more styles under it
+                                               --with mashes up one or two more styles under it;
+                                               --remix remixes it, slightly (1) to radically (100)
   kibble-481-cli render <in.kibble|.mid> <out.wav> [--stem <track>]
                                                render the mix (24-bit, 48 kHz), or one track
   kibble-481-cli midi <in.kibble> <out.mid>        export a standard MIDI file
@@ -182,7 +183,13 @@ fn run(args: Vec<String>) -> Result<(), String> {
             let bars = flag(&args, "--bars")
                 .map_or(Ok(r.style.bars().unwrap_or(24)), |n| n.parse::<u32>())
                 .map_err(|_| "--bars takes a number")?;
-            let p = dd_seq::compose::compose(&r, bpm, r.style.meter().unwrap_or((4, 4)), bars);
+            let mut p = dd_seq::compose::compose(&r, bpm, r.style.meter().unwrap_or((4, 4)), bars);
+            // remixed by a percentage (D67), with the piece's seed
+            if let Some(n) = flag(&args, "--remix") {
+                let amount = n.trim_end_matches('%').parse::<f32>().map_err(|_| "--remix takes 0 to 100")?;
+                let out = dd_seq::remix::remix(&mut p, (amount / 100.0).clamp(0.0, 1.0), r.seed);
+                println!("Remixed {amount}%: {}", out.summary());
+            }
             println!(
                 "\"{}\": {}, seed {}, {}, {} bars at {} bpm, {} tracks",
                 p.title,

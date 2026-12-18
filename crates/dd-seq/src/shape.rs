@@ -50,9 +50,9 @@ pub struct Shaped {
 }
 
 /// Notes struck this close together (ticks) are one chord.
-const TOGETHER: u32 = 40;
+pub(crate) const TOGETHER: u32 = 40;
 
-fn hash(a: u32, b: u32, salt: u32) -> f64 {
+pub(crate) fn hash(a: u32, b: u32, salt: u32) -> f64 {
     let mut x = (a as u64) << 32 | (b as u64) << 8 | salt as u64;
     x ^= x >> 33;
     x = x.wrapping_mul(0xff51_afd7_ed55_8ccd);
@@ -65,13 +65,13 @@ fn hash(a: u32, b: u32, salt: u32) -> f64 {
 /// How a track is played: pitched, a drum kit, or sound effects (left as they are by
 /// complexity: their keys are different sounds, not pitches).
 #[derive(Clone, Copy, PartialEq)]
-enum Kind {
+pub(crate) enum Kind {
     Pitched,
     Drums,
     Effects,
 }
 
-fn kind(source: &Source) -> Kind {
+pub(crate) fn kind(source: &Source) -> Kind {
     match source {
         Source::Kit(KitKind::Drums) | Source::SoundFont { bank: 128, .. } => Kind::Drums,
         Source::Kit(_) => Kind::Effects,
@@ -81,7 +81,7 @@ fn kind(source: &Source) -> Kind {
 
 /// How strong a moment in the bar is: the downbeat, a beat, a quaver, a semiquaver, or
 /// between.
-fn weight(tick: u32, bar: u32, beat: u32) -> f64 {
+pub(crate) fn weight(tick: u32, bar: u32, beat: u32) -> f64 {
     let q = (beat / 2).max(1);
     let s = (beat / 4).max(1);
     if tick.is_multiple_of(bar.max(1)) {
@@ -125,7 +125,7 @@ pub fn scale_of(p: &Project) -> [bool; 12] {
 }
 
 /// The pitch `steps` notes of the scale above `key` (below if negative), if in range.
-fn along(key: u8, steps: i32, sc: &[bool; 12]) -> Option<u8> {
+pub(crate) fn along(key: u8, steps: i32, sc: &[bool; 12]) -> Option<u8> {
     let mut k = key as i32;
     let mut left = steps.abs();
     let dir = steps.signum();
@@ -409,36 +409,93 @@ pub fn shape(notes: &[Note], source: &Source, density: f32, complexity: f32, bar
     Shaped { kept, added }
 }
 
-fn scale(vel: u8, x: f64) -> u8 {
+pub(crate) fn scale(vel: u8, x: f64) -> u8 {
     ((vel as f64 * x).round() as u8).max(1)
+}
+
+/// What a track's three dials do to its written notes: its variety first (D66: which
+/// of them change, and to what), then its density and complexity on the notes as varied.
+/// A written note varied away counts as left out, and what it became as added.
+pub fn shape_track(p: &Project, t: &Track) -> Shaped {
+    let sc = scale_of(p);
+    shape_all(&t.notes, &t.source, t.density, t.complexity, t.variety, t.variant, p.bar_ticks(), p.beat_ticks(), &sc)
+}
+
+/// As [`shape_track`], from the dials' settings.
+#[allow(clippy::too_many_arguments)]
+pub fn shape_all(
+    notes: &[Note],
+    source: &Source,
+    density: f32,
+    complexity: f32,
+    variety: f32,
+    variant: u32,
+    bar: u32,
+    beat: u32,
+    sc: &[bool; 12],
+) -> Shaped {
+    if crate::variety::is_none(&variety) {
+        return shape(notes, source, density, complexity, bar, beat, sc);
+    }
+    let varied = crate::variety::vary(notes, source, variety, variant, bar, beat, sc);
+    let vn: Vec<Note> = varied.iter().map(|x| x.0).collect();
+    let inner = shape(&vn, source, density, complexity, bar, beat, sc);
+    let mut kept = vec![false; notes.len()];
+    let mut added = inner.added;
+    for ((n, o), k) in varied.iter().zip(&inner.kept) {
+        if *k {
+            match o {
+                Some(i) => kept[*i] = true,
+                None => added.push(*n),
+            }
+        }
+    }
+    added.retain(|a| !notes.iter().zip(&kept).any(|(n, &k)| k && n.key == a.key && n.start == a.start));
+    added.sort_by_key(|a| (a.start, a.key));
+    added.dedup_by_key(|a| (a.start, a.key));
+    Shaped { kept, added }
+}
+
+/// Whether a track's dials all play its notes as written.
+pub fn as_written(t: &Track) -> bool {
+    is_neutral(&t.density) && is_neutral(&t.complexity) && crate::variety::is_none(&t.variety)
 }
 
 /// The notes a track plays: as written when its dials are straight up.
 pub fn played<'a>(p: &Project, t: &'a Track) -> Cow<'a, [Note]> {
-    if is_neutral(&t.density) && is_neutral(&t.complexity) {
+    if as_written(t) {
         return Cow::Borrowed(&t.notes);
     }
-    let s = shape(&t.notes, &t.source, t.density, t.complexity, p.bar_ticks(), p.beat_ticks(), &scale_of(p));
+    let s = shape_track(p, t);
     let mut out: Vec<Note> = t.notes.iter().zip(&s.kept).filter(|(_, k)| **k).map(|(n, _)| *n).collect();
     out.extend(s.added);
     out.sort_by_key(|n| (n.start, n.key));
     Cow::Owned(out)
 }
 
+/// The style's ground, which the dials leave alone when they're turned for you: the
+/// drones, the beds of ambience and the sound effects.
+pub fn is_ground(t: &Track) -> bool {
+    t.ambience || t.role == Some(crate::palette::Role::Drone) || kind(&t.source) == Kind::Effects
+}
+
 /// Turn each track's dials somewhere new for a new seed (D36), so New notes brings a
-/// new texture as well as new notes: each dial stays straight up a third of the time,
-/// else turns anywhere from well down to well up. The drones and the beds of ambience
-/// are left as they are (they're the style's ground).
+/// new texture as well as new notes: density and complexity each stay straight up a
+/// third of the time, else turn anywhere from well down to well up; variety (D66) stays
+/// at none two times in five, else turns up a little to over halfway, with a variant of
+/// its own. The drones and the beds of ambience are left as they are (they're the
+/// style's ground).
 pub fn vary(p: &mut Project, seed: u64) {
     let mut rng = crate::rng::Rng::stream(seed, "dials");
     for t in p.tracks.iter_mut() {
-        let ground = t.ambience || t.role == Some(crate::palette::Role::Drone) || kind(&t.source) == Kind::Effects;
         let dial = |rng: &mut crate::rng::Rng| if rng.chance(0.34) { NEUTRAL } else { rng.range_f(0.15, 0.88) as f32 };
         let (d, c) = (dial(&mut rng), dial(&mut rng));
-        if !ground {
-            (t.density, t.complexity) = (d, c);
+        let v = if rng.chance(0.4) { 0.0 } else { rng.range_f(0.1, 0.6) as f32 };
+        let variant = (rng.next_u64() % 1_000_000) as u32 + 1;
+        if !is_ground(t) {
+            (t.density, t.complexity, t.variety, t.variant) = (d, c, v, variant);
         } else {
-            (t.density, t.complexity) = (NEUTRAL, NEUTRAL);
+            (t.density, t.complexity, t.variety) = (NEUTRAL, NEUTRAL, 0.0);
         }
     }
 }
@@ -448,7 +505,7 @@ pub fn vary(p: &mut Project, seed: u64) {
 pub fn keep_dials(new: &mut Project, old: &Project) {
     for t in new.tracks.iter_mut() {
         if let Some(o) = old.tracks.iter().find(|o| o.name == t.name) {
-            (t.density, t.complexity) = (o.density, o.complexity);
+            (t.density, t.complexity, t.variety, t.variant) = (o.density, o.complexity, o.variety, o.variant);
         }
     }
 }
@@ -611,6 +668,31 @@ mod tests {
         assert_eq!(settings.len(), 6);
     }
 
+    /// Variety changes what every style's music plays (not only how much of it), in the
+    /// piece's scale; at none, as written.
+    #[test]
+    fn variety_changes_the_notes() {
+        for style in [Style::Canopy, Style::Nocturne, Style::Mistlight, Style::Pursuit] {
+            let p = compose(&Recipe { style, ..Recipe::random(2) }, style.tempo(), style.meter().unwrap_or((4, 4)), 32);
+            let sc = scale_of(&p);
+            let (mut changed, mut all) = (0, 0);
+            for t in p.tracks.iter().filter(|t| !is_ground(t)) {
+                let mut v = t.clone();
+                v.variety = 0.8;
+                v.variant = 3;
+                let s = shape_track(&p, &v);
+                changed += s.kept.iter().filter(|k| !**k).count();
+                all += t.notes.len();
+                if kind(&t.source) == Kind::Pitched {
+                    assert!(s.added.iter().all(|n| sc[(n.key % 12) as usize]), "{style:?} {}", t.name);
+                }
+                v.variety = 0.0;
+                assert_eq!(played(&p, &v).as_ref(), t.notes.as_slice());
+            }
+            assert!(changed * 5 > all, "{style:?}: {changed} of {all}");
+        }
+    }
+
     /// Every style's every track, at the dials' extremes: never silenced, and nothing
     /// added out of range, past the end, or on top of another note.
     #[test]
@@ -618,13 +700,15 @@ mod tests {
         for style in Style::ALL {
             let p = compose(&Recipe { style, ..Recipe::random(5) }, style.tempo(), style.meter().unwrap_or((4, 4)), 16);
             for t in &p.tracks {
-                for (d, c) in [(0.0, 0.0), (1.0, 1.0), (0.0, 1.0), (1.0, 0.0), (0.3, 0.7)] {
+                for (d, c, v) in [(0.0, 0.0, 0.0), (1.0, 1.0, 0.0), (0.0, 1.0, 1.0), (1.0, 0.0, 1.0), (0.3, 0.7, 0.5), (0.5, 0.5, 1.0)] {
                     let mut t = t.clone();
                     t.density = d;
                     t.complexity = c;
+                    t.variety = v;
+                    t.variant = 7;
                     let out = played(&p, &t);
                     if !t.notes.is_empty() {
-                        assert!(!out.is_empty(), "{style:?} {} {d} {c}", t.name);
+                        assert!(!out.is_empty(), "{style:?} {} {d} {c} {v}", t.name);
                     }
                     // (what it adds: the written notes are the composer's)
                     let new: Vec<&Note> = out.iter().filter(|n| !t.notes.contains(n)).collect();

@@ -1147,17 +1147,9 @@ impl App {
             let base = rgb(tr.color);
             let visible =
                 |r: Rect| !(r.right() < grid.left() || r.left() > grid.right() || r.bottom() < grid.top() || r.top() > grid.bottom());
-            // what its density and complexity dials do: notes left out faded, notes added
-            // outlined (as written when both are straight up)
-            let shaped = dd_seq::shape::shape(
-                &tr.notes,
-                &tr.source,
-                tr.density,
-                tr.complexity,
-                p.bar_ticks(),
-                p.beat_ticks(),
-                &dd_seq::shape::scale_of(p),
-            );
+            // what its dials do: notes left out (or varied) faded, notes added (or what
+            // they were varied to) outlined; as written when all three are at rest
+            let shaped = dd_seq::shape::shape_track(p, tr);
             // and what its Pachinko route lets through (faded too)
             let through = dd_seq::pachinko::passed(p, self.sel, &tr.notes);
             let added_through = dd_seq::pachinko::passed(p, self.sel, &shaped.added);

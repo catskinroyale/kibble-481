@@ -132,6 +132,7 @@ pub fn adopt(p: &mut Project) {
                 route: None,
                 density: crate::shape::NEUTRAL,
                 complexity: crate::shape::NEUTRAL,
+                variety: 0.0,
                 added: false,
                 ..t.clone()
             });

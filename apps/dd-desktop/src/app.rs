@@ -112,6 +112,8 @@ pub struct Settings {
     pub mashups: Vec<SavedMashup>,
     /// The settings drawer on the right is out (D48).
     pub drawer_open: bool,
+    /// How far Remix goes, 0..1: a touch to radical (D67).
+    pub remix: f32,
 }
 
 /// A mashup kept to make again: its recipe (the styles, seed and key) and the tempo,
@@ -154,6 +156,17 @@ pub struct MashupPick {
     pub pick: Vec<dd_seq::compose::Style>,
 }
 
+impl MashupPick {
+    /// Show a piece's styles: on, with its styles picked, for a mashup; off for one
+    /// style (or none).
+    pub fn follow(&mut self, recipe: Option<&Recipe>) {
+        match recipe.filter(|r| dd_seq::mashup::is_mashup(r)) {
+            Some(r) => *self = MashupPick { on: true, pick: dd_seq::mashup::styles(r) },
+            None => *self = MashupPick::default(),
+        }
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
@@ -176,6 +189,7 @@ impl Default for Settings {
             sleep_priority: true,
             mashups: Vec::new(),
             drawer_open: true,
+            remix: 0.4,
         }
     }
 }
@@ -485,6 +499,11 @@ impl App {
                 let three = Recipe { style: Style::Nocturne, with: [Some(Style::Canopy), Some(Style::Pursuit)], ..*r };
                 let _ = save_mashup(&mut app.settings.mashups, "Blue Memory", three, 66.0, (4, 4), 40);
             }
+            if snap.wants("vary") {
+                // the tracks varied (D66), as a remix at 60% leaves them
+                let _ = dd_seq::remix::remix(&mut app.doc.project, 0.6, 9);
+                app.settings.remix = 0.6;
+            }
             if snap.wants("drawer-closed") {
                 app.settings.drawer_open = false;
             }
@@ -759,21 +778,31 @@ impl App {
     pub(crate) fn undo(&mut self) {
         if let Some(p) = self.undo.pop() {
             self.redo.push(std::mem::replace(&mut self.doc.project, p));
-            self.committed = self.doc.project.clone();
-            self.shape = Shape::of(&self.doc.project);
-            self.roll.selected.clear();
-            self.sel = self.sel.min(self.doc.project.tracks.len().saturating_sub(1));
+            self.after_history();
+            self.status = "Undone".into();
         }
     }
 
     pub(crate) fn redo(&mut self) {
         if let Some(p) = self.redo.pop() {
             self.undo.push(std::mem::replace(&mut self.doc.project, p));
-            self.committed = self.doc.project.clone();
-            self.shape = Shape::of(&self.doc.project);
-            self.roll.selected.clear();
-            self.sel = self.sel.min(self.doc.project.tracks.len().saturating_sub(1));
+            self.after_history();
+            self.status = "Redone".into();
         }
+    }
+
+    /// After undo or redo: what the screen keeps beside the piece follows the piece
+    /// brought back. The Score tab's mashup switch and picks show its styles (a piece
+    /// that isn't a mashup turns the switch off), and the calculator's proposal and a
+    /// name being edited are let go.
+    fn after_history(&mut self) {
+        self.committed = self.doc.project.clone();
+        self.shape = Shape::of(&self.doc.project);
+        self.roll.selected.clear();
+        self.sel = self.sel.min(self.doc.project.tracks.len().saturating_sub(1));
+        self.mashup.follow(self.doc.project.recipe.as_ref());
+        self.fit = None;
+        self.renaming = None;
     }
 
     // ------------------------------------------------------------ files
@@ -926,6 +955,16 @@ impl App {
         self.roll.fit_to(&self.doc.project);
         let styles = dd_seq::mashup::styles(&r).iter().map(|s| s.label()).collect::<Vec<_>>().join(" + ");
         self.status = format!("\u{201c}{}\u{201d}: {styles} in {}, seed {}", self.doc.project.title, r.key_label(), r.seed);
+    }
+
+    /// Remix the piece by the amount set (D67): its dials turned, and further up other
+    /// styles leading, breakdowns and new notes for some tracks. Undo brings it back.
+    pub(crate) fn remix(&mut self) {
+        let amount = self.settings.remix;
+        let seed = entropy() % 1_000_000;
+        let out = dd_seq::remix::remix(&mut self.doc.project, amount, seed);
+        self.shape = Shape::of(&self.doc.project);
+        self.status = format!("Remixed {:.0}%: {}", amount * 100.0, out.summary());
     }
 
     /// Do what a section's button or menu asked: the piece keeps its other notes, and
@@ -1690,6 +1729,8 @@ fn same_music(a: &Project, b: &Project) -> bool {
             x.notes == y.notes
                 && x.density == y.density
                 && x.complexity == y.complexity
+                && x.variety == y.variety
+                && x.variant == y.variant
                 && x.ctrls == y.ctrls
                 && x.levels == y.levels
                 && x.source.is_drums() == y.source.is_drums()
@@ -1858,6 +1899,20 @@ mod tests {
 
     /// Mashups save side by side: a second with the same title is numbered, a third
     /// another, and saving one that is there already adds nothing.
+    #[test]
+    fn the_mashup_switch_follows_undo() {
+        let mut m = MashupPick { on: true, pick: vec![Style::Tarn, Style::Canopy, Style::Noir] };
+        // back to a piece in one style: the switch off, nothing picked
+        m.follow(Some(&Recipe { style: Style::Nocturne, ..Recipe::default() }));
+        assert!(!m.on && m.pick.is_empty());
+        // back to a mashup: on, its styles picked, the lead first
+        m.follow(Some(&Recipe { style: Style::Tarn, with: [Some(Style::DeepField), None], ..Recipe::default() }));
+        assert!(m.on);
+        assert_eq!(m.pick, [Style::Tarn, Style::DeepField]);
+        m.follow(None);
+        assert!(!m.on);
+    }
+
     #[test]
     fn many_mashups_save_side_by_side() {
         let mut saved = Vec::new();

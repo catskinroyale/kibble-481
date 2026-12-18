@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.16.1 — 2026-12-18
+
+- **Variety**, a third dial on every track beside density and complexity (**Vary**).
+  The other two play more or fewer of the notes written; variety changes the notes
+  themselves, so a style is a place to start from rather than a finished piece.
+  - All the way left, the notes play as written.
+  - Turned up, notes move to their neighbours or a third away, and gain grace notes,
+    turns and anticipations. Bars of a melody go up the octave, upside down or
+    backwards; chords are re-voiced, rolled and suspended, or broken into figures.
+  - Drums get fills at the ends of phrases, into a crash.
+  - Everything stays in the key. The roll shows what changed, and New notes turns it
+    with the other dials.
+- **Remix**: a new pane in the Score tab, under Style, where mashups are made. Its slider
+  runs from **slight** to **radical**; press **🔀 Remix** for another remix each time.
+  - A little nudges the dials and varies a few notes.
+  - Further up, other styles lead a mashup's sections, and breakdowns drop tracks out
+    of sections.
+  - From 60%, some tracks get new notes.
+  - It works on single styles too. `--remix 0-100` on the command line.
+- **Undo now brings the Score tab back too**: undoing a mashup left the Mashup switch on
+  with its styles still picked, so the Style pane looked as if nothing had changed. The
+  switch and picks now follow the piece brought back.
+
 ## 0.16.0 — 2026-12-17
 
 - **A new logo**: the app's icon is now **KIBBLE 481** in neon, set in the app's own

@@ -103,12 +103,33 @@ pub(crate) fn compose(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u3
             from.push(i);
         }
     }
-    // turns: a level point where each section starts, and the new level two bars on
-    let starts: Vec<u32> = p.sections.iter().map(|s| s.bar).collect();
     let parts: Vec<Part> = p.sections.iter().map(|s| s.part.unwrap_or(Part::Neon)).collect();
     let lead_of = leaders(&parts, styles.len());
+    draw_turns(&mut p, &from, &lead_of);
+    // (two or three styles together: the whole a little down)
+    p.master_db -= 1.5 * (styles.len() - 1) as f32;
+    p.recipe = Some(*r);
+    p.composed = fingerprint(&p);
+    p
+}
+
+/// Which of a mashup's styles each track is (by index in [`styles`]): the lead's, unless
+/// its name ends with another's.
+pub(crate) fn sources(p: &Project) -> Vec<usize> {
+    let styles = p.recipe.map(|r| styles(&r)).unwrap_or_default();
+    p.tracks
+        .iter()
+        .map(|t| styles.iter().skip(1).position(|s| t.name.ends_with(&format!(" · {}", s.label()))).map_or(0, |i| i + 1))
+        .collect()
+}
+
+/// Draw the turns as the tracks' bar levels: in each section the style `lead_of` names
+/// full, the others under it, a two-bar crossfade where it changes (track `ti` is style
+/// `from[ti]`'s; the beds of ambience are left as they are).
+pub(crate) fn draw_turns(p: &mut Project, from: &[usize], lead_of: &[usize]) {
+    let starts: Vec<u32> = p.sections.iter().map(|s| s.bar).collect();
     let level = |src: usize, k: usize| {
-        if lead_of[k] == src {
+        if lead_of.get(k).copied().unwrap_or(0) == src {
             LEVEL_UNITY
         } else if src == 0 {
             UNDER_LEAD
@@ -116,27 +137,23 @@ pub(crate) fn compose(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u3
             UNDER
         }
     };
+    let length = p.length_bars;
     for (ti, t) in p.tracks.iter_mut().enumerate() {
         if t.ambience {
             continue;
         }
-        let src = from[ti];
+        let src = from.get(ti).copied().unwrap_or(0);
         t.levels.clear();
         set_level(&mut t.levels, 0, level(src, 0));
         for k in 1..starts.len() {
             let (before, now) = (level(src, k - 1), level(src, k));
             if before != now {
-                let next = starts.get(k + 1).copied().unwrap_or(p.length_bars);
+                let next = starts.get(k + 1).copied().unwrap_or(length);
                 set_level(&mut t.levels, starts[k], before);
                 set_level(&mut t.levels, (starts[k] + FADE_BARS).min(next.saturating_sub(1)).max(starts[k] + 1), now);
             }
         }
     }
-    // (two or three styles together: the whole a little down)
-    p.master_db -= 1.5 * (styles.len() - 1) as f32;
-    p.recipe = Some(*r);
-    p.composed = fingerprint(&p);
-    p
 }
 
 #[cfg(test)]

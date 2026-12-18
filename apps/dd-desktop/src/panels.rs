@@ -214,6 +214,18 @@ fn track_dial(ui: &mut egui::Ui, label: &str, help: &str, v: &mut f32) -> bool {
     .inner
 }
 
+/// A track row's small dial for its variety (D66): all the way left plays the notes as
+/// written. Says whether it moved.
+fn variety_dial(ui: &mut egui::Ui, help: &str, v: &mut f32) -> bool {
+    ui.allocate_ui_with_layout(vec2(34.0, 38.0), egui::Layout::top_down(egui::Align::Center), |ui| {
+        widgets::unit_dial(ui, "Vary", help, v, 0.0, 9.0, widgets::DialLayout::Under, |v| {
+            let x = (v * 100.0).round();
+            if x == 0.0 { "as is".to_string() } else { format!("{x:.0}%") }
+        })
+    })
+    .inner
+}
+
 /// A small square toggle button with a letter, as on a mixing desk.
 pub fn toggle(ui: &mut egui::Ui, label: &str, on: &mut bool, color: Color32, help: &str) -> bool {
     let t = Tokens::get(ui.ctx());
@@ -343,7 +355,7 @@ impl App {
                                 }
                                 ui.vertical(|ui| {
                                     ui.spacing_mut().item_spacing.y = 1.0;
-                                    let name_w = ui.available_width() - 124.0;
+                                    let name_w = ui.available_width() - 161.0;
                                     if renaming {
                                         let r = ui.add(
                                             egui::TextEdit::singleline(&mut tr.name)
@@ -384,7 +396,7 @@ impl App {
                                             }
                                         }
                                     }
-                                    let w = (ui.available_width() - 128.0).max(80.0);
+                                    let w = (ui.available_width() - 172.0).max(64.0);
                                     let col = if err.is_some() { t.caution } else { t.text_dim };
                                     let shown = |s: &str| egui::RichText::new(s).font(t.font(10.5)).color(col);
                                     let resp = if role == Some(Role::City) {
@@ -434,6 +446,17 @@ impl App {
                                         toggle(ui, "M", &mut tr.strip.mute, t.mute, "Mute");
                                         toggle(ui, "S", &mut tr.strip.solo, t.solo, "Solo");
                                     });
+                                    let was = tr.variety;
+                                    let moved = variety_dial(
+                                        ui,
+                                        "Variety: how far its notes themselves change. All the way left plays them as written; turned up, more and more change, and in bigger ways: a note moved to its neighbour in the key or a third away, grace notes, turns and anticipations; chords voiced another way, rolled and suspended; a bar of a melody up the octave, upside down or backwards; held chords broken into figures (up, down, or low-high-middle-high); on drums, fills at the ends of phrases into a crash. Density and complexity then work on the notes as varied. New notes and Remix choose other variations. The written notes stay as they are",
+                                        &mut tr.variety,
+                                    );
+                                    // (turned up from none, a set of variations of its own)
+                                    if moved && dd_seq::variety::is_none(&was) && tr.variant == 0 {
+                                        tr.variant = (crate::app::entropy() % 1_000_000) as u32 + 1;
+                                    }
+                                    touched |= moved;
                                     touched |= track_dial(
                                         ui,
                                         "Cmplx",
@@ -1011,7 +1034,7 @@ impl App {
                     }
                     if widgets::lamp_row(ui, "Vary dials", *vary, true)
                         .on_hover_text(
-                            "New notes turn each track's density and complexity somewhere new, for a new texture as well as new notes: thinner or busier, bare fifths or rich chords, arpeggios, passing notes. Off: the dials stay where you set them",
+                            "New notes turn each track's density, complexity and variety somewhere new, for a new texture as well as new notes: thinner or busier, bare fifths or rich chords, arpeggios, passing notes, notes varied and ornamented. Off: the dials stay where you set them",
                         )
                         .clicked()
                     {
@@ -1284,6 +1307,8 @@ impl App {
             (self.doc.project.bpm, self.doc.project.meter, self.doc.project.length_bars, self.doc.project.title.clone());
         let mashup = &mut self.mashup;
         let saved = &mut self.settings.mashups;
+        let remix_amount = &mut self.settings.remix;
+        let mut remix_now = false;
         ui.add_space(10.0);
         let Some(r) = &mut self.doc.project.recipe else {
             widgets::note(ui, "Written by hand or imported", GUIDE_COMPOSER);
@@ -1419,6 +1444,42 @@ impl App {
                         }
                     }
                 });
+                // remix: the piece made into another from where it is, by an amount (D67)
+                rack_strip_w(
+                    ui,
+                    t,
+                    "Remix",
+                    "Make this piece (a mashup or one style) into another from where it is: a touch to radical. Undo brings it back",
+                    None,
+                    w,
+                    |ui| {
+                        let mut pc = (*remix_amount * 100.0).round();
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new("slight").font(t.font(10.0)).color(t.text_dim));
+                            ui.spacing_mut().slider_width = (ui.available_width() - 90.0).max(60.0);
+                            ui.add(egui::Slider::new(&mut pc, 0.0..=100.0).step_by(1.0).fixed_decimals(0).suffix("%"))
+                                .on_hover_text(
+                                    "How far the remix goes. Toward 0, very slight: the dials nudged and a few notes varied. Past a third, in a mashup, other styles lead some sections; past 45%, breakdowns, tracks dropping out of a section; past 60%, new notes for some tracks; at 100, a radical remix",
+                                );
+                            ui.label(egui::RichText::new("radical").font(t.font(10.0)).color(t.text_dim));
+                        });
+                        *remix_amount = (pc / 100.0).clamp(0.0, 1.0);
+                        let what = match pc as u32 {
+                            0 => "Nothing changes at 0",
+                            1..=29 => "The dials nudged, a few notes varied",
+                            30..=44 => "The dials turned, more notes varied; in a mashup, other styles lead",
+                            45..=59 => "And breakdowns: tracks dropping out of sections",
+                            _ => "And new notes for some tracks: a new piece from this one",
+                        };
+                        ui.label(egui::RichText::new(what).font(t.font(10.5)).color(t.text_dim));
+                        if widgets::neon_button(ui, "🔀 Remix", pc > 0.0)
+                            .on_hover_text("Remix the piece by this much (again for another remix; Undo brings the last one back)")
+                            .clicked()
+                        {
+                            remix_now = true;
+                        }
+                    },
+                );
                 // the mashups kept, to make again
                 rack_strip_w(ui, t, "Mashups", "Mashups you saved: click one to make it again", None, w, |ui| {
                     let this = dd_seq::mashup::is_mashup(r);
@@ -1525,6 +1586,9 @@ impl App {
                 });
             });
         });
+        if remix_now {
+            self.remix();
+        }
         if let Some(m) = load {
             // a saved mashup made again: its recipe, tempo, metre and length together
             let p = &mut self.doc.project;

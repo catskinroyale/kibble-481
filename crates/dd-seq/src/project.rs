@@ -228,6 +228,14 @@ pub struct Track {
     /// octaves added above.
     #[serde(default = "crate::shape::neutral", skip_serializing_if = "crate::shape::is_neutral")]
     pub complexity: f32,
+    /// How much its notes themselves change, 0..1: as written at 0, more and more of
+    /// them other notes, ornamented, re-voiced or broken into figures above (D66,
+    /// `variety`). Its notes stay as written.
+    #[serde(default, skip_serializing_if = "crate::variety::is_none")]
+    pub variety: f32,
+    /// Which variations its variety plays: another number varies it another way.
+    #[serde(default, skip_serializing_if = "crate::variety::is_zero")]
+    pub variant: u32,
     /// The Pachinko unit and side its notes go through, which decides which play (D32).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub route: Option<crate::pachinko::Route>,
@@ -294,6 +302,8 @@ impl Default for Track {
             added: false,
             density: crate::shape::NEUTRAL,
             complexity: crate::shape::NEUTRAL,
+            variety: 0.0,
+            variant: 0,
             route: None,
             ambience: false,
         }

@@ -1590,3 +1590,59 @@ no melody, change over many seconds, loop-friendly, 5 to 8 minutes.
     starts from a new place, then tells Explorer. No administrator is needed.
   - The file then arrives as the first argument.
   - Not yet tried on a Windows machine.
+
+## D66 — Variety: a third dial that changes the notes (2026-12-18)
+
+- Density and complexity play more or fewer of the notes written, and add octaves,
+  harmony and arpeggios around them. With only those two, every take of a style kept
+  its written lines, so pieces sounded alike however the dials were set. Styles are
+  meant as starting points, so a third dial, **variety**, changes the notes
+  themselves.
+- `Track::variety`, 0..1. At 0 the notes play as written; it rests all the way left,
+  not in the middle, since there's no "less varied than written".
+- `Track::variant` numbers the set of variations: another number varies the notes
+  another way. Turning the dial up from none gives a track a variant of its own; New
+  notes (with Vary dials lit) and Remix choose new ones.
+- What variety does (`variety.rs`), in order of how far it's turned:
+  - a line's notes moved a step (off the beat) or a third (on it; a bass jumps the
+    octave);
+  - grace notes, turns and anticipations;
+  - a bar of a melody up or down the octave;
+  - past halfway, a bar mirrored in the scale, or played backwards.
+- On chords: re-voiced, rolled, or given a suspension; past halfway, held chords broken
+  into figures over a held bass.
+- On drums: fills at the end of every fourth bar, with a crash after; claps for snares;
+  kicks pulled early.
+- Sound effects are left alone.
+- How it fits with the other dials:
+  - Everything stays in the piece's scale and within the written notes' time (a grace or
+    an anticipation just before).
+  - It's decided by hashes of position and variant, like the other dials, so it's
+    deterministic and local.
+  - Variety runs first, and density and complexity shape the notes as varied
+    (`shape::shape_track`).
+  - The written notes never change, and it doesn't count as an edit.
+
+## D67 — Remix, and undo bringing the Score tab back with the piece (2026-12-18)
+
+- **Remix** (`remix.rs`, the Score tab's Remix pane, `--remix` in the CLI) makes the
+  piece into another from where it is. Its amount runs from slight (0) to radical (1),
+  set with a slider (kept in the settings, 40% at first).
+- In order of the amount:
+  - The dials turn toward random settings. Variety turns by the amount; density and
+    complexity by its square, because near the middle a little of either is already
+    heard (a 10% remix turning them by 10% changed half the notes).
+  - From 0.3, in a mashup, other styles lead some sections (the turns redrawn by
+    `mashup::draw_turns`).
+  - From 0.45, breakdowns: a few tracks drop out of some sections, with a bar's fade
+    each way, and never fewer than two tracks left.
+  - From 0.6, some tracks are written again with a new seed (up to 60% of them at 1).
+- The ground (drones, beds of ambience, sound effects) is left alone.
+- The remix is one undo step. It's an edit only where it writes new notes.
+- It's offered for any composed piece, not only mashups, but placed right under the
+  Style pane where the mashup is made, as asked.
+- **Undo** already brought back the whole piece, recipe included. But the Score tab's
+  mashup switch and picks are screen state beside the piece, so after undoing a mashup
+  they still showed the mashup's styles numbered, and the Style pane looked unchanged.
+  Undo and redo now set them from the piece brought back (`MashupPick::follow`), and let
+  go of the calculator's proposal and any name being edited.
