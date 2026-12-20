@@ -306,6 +306,9 @@ mod tests {
         doc.gallery.folder = Some(photos.clone());
         doc.gallery.hold = 7.5;
         doc.project.tracks[0].strip.gain_db = -9.5;
+        // a short, with a crop set by hand
+        doc.gallery.format = crate::slideshow::Format::Short;
+        doc.gallery.crops.insert("a.jpg".into(), crate::slideshow::Crop { x: 0.1, y: 0.0, w: 0.3164, h: 1.0 });
         let path = dir.join("piece.kibble");
         doc.save(&path, &FontBank::default()).unwrap();
         let bytes = std::fs::read(&path).unwrap();

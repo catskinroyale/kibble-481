@@ -419,6 +419,9 @@ impl App {
             let photos = app.doc.gallery.photos().unwrap_or_default();
             let names = photos.iter().rev().take(2).filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()));
             app.doc.gallery.left_out = names.collect();
+            if app.snapshot.as_ref().is_some_and(|s| s.wants("short")) {
+                app.doc.gallery.format = dd_gallery::slideshow::Format::Short;
+            }
             app.open_reorder(&cc.egui_ctx);
         }
         if let Some(snap) = &app.snapshot {
@@ -1397,10 +1400,14 @@ impl App {
                 "Video export needs ffmpeg (macOS: brew install ffmpeg; Windows: ffmpeg.exe beside Kibble-481 or on the PATH)".into();
             return;
         }
-        let d = rfd::AsyncFileDialog::new()
-            .add_filter("MPEG-4 video", &["mp4"])
-            .add_filter("QuickTime movie", &["mov"])
-            .set_file_name(format!("{}{}.mp4", self.version_name(), if preview { " preview" } else { "" }));
+        let d = rfd::AsyncFileDialog::new().add_filter("MPEG-4 video", &["mp4"]).add_filter("QuickTime movie", &["mov"]).set_file_name(
+            format!(
+                "{}{}{}.mp4",
+                self.version_name(),
+                if self.doc.gallery.format == dd_gallery::slideshow::Format::Short { " short" } else { "" },
+                if preview { " preview" } else { "" }
+            ),
+        );
         self.ask(Want::Video, Kind::Save, d);
     }
 
@@ -1411,8 +1418,15 @@ impl App {
         };
         let (mut doc, fonts) = (self.doc.clone(), self.fonts.clone());
         doc.gallery.video = self.video_size;
-        let what =
-            if self.video_size == dd_gallery::slideshow::VideoSize::Preview { "Rendering a quick preview" } else { "Rendering the video" };
+        let short = if doc.gallery.format == dd_gallery::slideshow::Format::Short { " short" } else { "" };
+        let what = if self.video_size == dd_gallery::slideshow::VideoSize::Preview {
+            format!("Rendering a quick{short} preview")
+        } else if short.is_empty() {
+            "Rendering the video".to_string()
+        } else {
+            "Rendering the short".to_string()
+        };
+        let what = what.as_str();
         self.start_job(what, move |progress, cancel| {
             let made = dd_gallery::video::export_video(&doc, &fonts, &path, progress, cancel)?;
             // the piece as it made this video, beside it, to come back to
@@ -1706,7 +1720,7 @@ impl App {
                     }
                 }
                 for size in dd_gallery::slideshow::VideoSize::ALL {
-                    let (w, h) = size.dims();
+                    let (w, h) = size.dims_for(self.doc.gallery.format);
                     if ui
                         .button(format!("Gallery as {} video…", size.label()))
                         .on_hover_text(if size == dd_gallery::slideshow::VideoSize::Preview {
@@ -1952,7 +1966,7 @@ impl eframe::App for App {
         if let Some(r) = &mut self.reorder
             && let Some(done) = r.show(&ctx)
         {
-            if let crate::reorder::Outcome::Save { order, left_out } = done {
+            if let crate::reorder::Outcome::Save { order, left_out, format, crops } = done {
                 let names = |v: &[std::path::PathBuf]| -> Vec<String> {
                     v.iter().filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).collect()
                 };
@@ -1960,9 +1974,13 @@ impl eframe::App for App {
                 g.arranged = names(&order);
                 g.left_out = names(&left_out);
                 g.order = dd_gallery::resolve::PhotoOrder::Custom;
+                g.format = format;
+                g.crops = crops;
+                let short =
+                    if format == dd_gallery::slideshow::Format::Short { "; videos export as a short (9:16), with your crops" } else { "" };
                 self.status = match left_out.len() {
-                    0 => format!("The gallery's {} photos are in your order now", order.len()),
-                    k => format!("The gallery's {} photos are in your order now, {k} left out", order.len()),
+                    0 => format!("The gallery's {} photos are in your order now{short}", order.len()),
+                    k => format!("The gallery's {} photos are in your order now, {k} left out{short}", order.len()),
                 };
             }
             self.reorder = None;

@@ -139,14 +139,20 @@ fn fogline_controls(ui: &mut egui::Ui, t: &Tokens, c: &mut dd_seq::fogline::Cont
 /// Hover help for the score's status: the explanation is in the Guide.
 const GUIDE_COMPOSER: &str = "How a composed or edited piece follows your changes: The composer, in the Guide (⇧⌘?)";
 
-fn video_tile(ui: &mut egui::Ui, t: &Tokens, size: dd_gallery::slideshow::VideoSize, enabled: bool) -> egui::Response {
+fn video_tile(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    size: dd_gallery::slideshow::VideoSize,
+    format: dd_gallery::slideshow::Format,
+    enabled: bool,
+) -> egui::Response {
     use dd_gallery::slideshow::VideoSize;
     let (badge, kind, note) = match size {
         VideoSize::Preview => ("SD", "PREVIEW", "Quick preview"),
         VideoSize::Hd => ("1080", "FULL HD", "Full quality"),
         VideoSize::Uhd => ("4K", "ULTRA HD", "Sharpest, slowest"),
     };
-    let (w, h) = size.dims();
+    let (w, h) = size.dims_for(format);
     let (rect, resp) = ui.allocate_exact_size(vec2(104.0, 94.0), if enabled { Sense::click() } else { Sense::hover() });
     let hot = enabled && resp.hovered();
     let fill = if enabled && resp.is_pointer_button_down_on() {
@@ -159,9 +165,12 @@ fn video_tile(ui: &mut egui::Ui, t: &Tokens, size: dd_gallery::slideshow::VideoS
     let p = ui.painter();
     p.rect(rect, 6.0, fill, Stroke::new(1.0, if hot { t.accent } else { t.button_border }), StrokeKind::Inside);
     let ink = if enabled { t.accent } else { t.text_disabled };
-    let plate = Rect::from_center_size(pos2(rect.center().x, rect.top() + 30.0), vec2(70.0, 42.0));
+    // (upright for a short)
+    let plate_size = if format == dd_gallery::slideshow::Format::Short { vec2(40.0, 48.0) } else { vec2(70.0, 42.0) };
+    let plate = Rect::from_center_size(pos2(rect.center().x, rect.top() + 30.0), plate_size);
     p.rect_stroke(plate, 5.0, Stroke::new(1.6, ink), StrokeKind::Inside);
-    p.text(pos2(plate.center().x, plate.top() + 16.0), Align2::CENTER_CENTER, badge, t.semibold(19.0), ink);
+    let badge_size = if plate_size.x < 50.0 { 14.0 } else { 19.0 };
+    p.text(pos2(plate.center().x, plate.top() + 16.0), Align2::CENTER_CENTER, badge, t.semibold(badge_size), ink);
     p.text(pos2(plate.center().x, plate.bottom() - 8.0), Align2::CENTER_CENTER, kind, t.semibold(8.5), ink);
     let text = if enabled { t.text } else { t.text_disabled };
     p.text(pos2(rect.center().x, rect.bottom() - 25.0), Align2::CENTER_CENTER, note, t.font(10.5), text);
@@ -2383,7 +2392,7 @@ impl App {
             widgets::subtitle(
                 ui,
                 "Export",
-                "The soundtrack, a timeline of your photos cut to the music (FCPXML), markers, a cue list and the piece as a .kibble, in one folder, for your video editor",
+                "The soundtrack, a timeline of your photos cut to the music (FCPXML), markers and the piece as a .kibble, in one folder, for your video editor",
             );
             widgets::inset(ui, |ui| {
                 ui.checkbox(&mut self.settings.stems_with_gallery, "Stems too")
@@ -2408,11 +2417,39 @@ impl App {
                 "Your photos over the full-quality soundtrack with the transition and frame rate above, as an H.264 video (needs ffmpeg)",
             );
             widgets::inset(ui, |ui| {
+                use dd_gallery::slideshow::Format;
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new("Format").font(t.font(11.0)).color(t.text_dim));
+                    let g = &mut self.doc.gallery;
+                    for (f, help) in [
+                        (Format::Original, "The photos whole, landscape (16:9)"),
+                        (
+                            Format::Short,
+                            "A YouTube short: upright (9:16), each photo cut to the crop set in Reorder images (Short), or its middle",
+                        ),
+                    ] {
+                        if widgets::lamp_row(ui, f.label(), g.format == f, true).on_hover_text(help).clicked() {
+                            g.format = f;
+                        }
+                    }
+                });
+                if self.doc.gallery.format == Format::Short {
+                    let set = photos.iter().filter(|p| self.doc.gallery.crop_of(p).is_some()).count();
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{set} of {} photos cropped by hand in Reorder images; the rest show their middle",
+                            photos.len()
+                        ))
+                        .font(t.font(10.5))
+                        .color(t.text_dim),
+                    );
+                }
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     use dd_gallery::slideshow::VideoSize;
                     for size in [VideoSize::Preview, VideoSize::Hd, VideoSize::Uhd] {
-                        let (w, h) = size.dims();
+                        let format = self.doc.gallery.format;
+                        let (w, h) = size.dims_for(format);
                         let help = match size {
                             VideoSize::Preview => format!(
                                 "Standard definition, {w}×{h}: a quick look at the timing and fades, rendered and encoded fast. The soundtrack is the full-quality mix, as in the others"
@@ -2420,7 +2457,7 @@ impl App {
                             VideoSize::Hd => format!("Full HD, {w}×{h}: the finished video"),
                             VideoSize::Uhd => format!("4K Ultra HD, {w}×{h}: the finished video at four times HD's pixels, the slowest to render"),
                         };
-                        if video_tile(ui, &t, size, !photos.is_empty())
+                        if video_tile(ui, &t, size, format, !photos.is_empty())
                             .on_hover_text(help)
                             .on_disabled_hover_text("Choose a photo folder first")
                             .clicked()

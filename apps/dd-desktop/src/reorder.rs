@@ -11,7 +11,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
 use dd_gallery::resolve::PhotoOrder;
-use dd_gallery::slideshow::Slideshow;
+use dd_gallery::slideshow::{Crop, Format, Slideshow};
 use dd_seq::project::Project;
 use eframe::egui::{self, Color32, CursorIcon, Sense, Stroke, pos2, vec2};
 
@@ -36,6 +36,9 @@ pub enum Outcome {
     Save {
         order: Vec<PathBuf>,
         left_out: Vec<PathBuf>,
+        /// The video's shape as the pane was left, and the photos' crops for a short.
+        format: Format,
+        crops: std::collections::BTreeMap<String, Crop>,
     },
     Cancel,
 }
@@ -123,6 +126,8 @@ struct Events {
     clicked: Option<PathBuf>,
     dropped: Option<((Row, usize), (Row, usize))>,
     ask: Option<Ask>,
+    /// A photo's crop moved or resized (its file name), or set back to the middle.
+    crop: Option<(String, Option<Crop>)>,
 }
 
 /// Where the images fall in the score as it stands, for so many photos: each one's start
@@ -154,6 +159,10 @@ pub struct Reorder {
     split: f32,
     /// A line on what looking in the folder again found.
     note: Option<String>,
+    /// Short mode: a 9:16 crop over each picture, moved and resized by dragging (D72).
+    short: bool,
+    /// The photos' crops, by file name.
+    crops: std::collections::BTreeMap<String, Crop>,
 }
 
 impl Reorder {
@@ -169,6 +178,7 @@ impl Reorder {
         gallery: Slideshow,
     ) -> Reorder {
         let (tx, rx) = channel();
+        let (short, crops) = (gallery.format == Format::Short, gallery.crops.clone());
         let r = Reorder {
             rows,
             folder,
@@ -184,6 +194,8 @@ impl Reorder {
             size: None,
             split: 0.66,
             note: None,
+            short,
+            crops,
         };
         let all: Vec<PathBuf> = r.rows.timeline.iter().chain(&r.rows.left_out).cloned().collect();
         r.fetch(ctx, all);
@@ -274,6 +286,19 @@ impl Reorder {
                 ui.heading("Reorder images");
                 let left = self.rows.left_out.len();
                 ui.label(egui::RichText::new(format!("{n} in the timeline  ·  {left} left out")).color(t.text_dim));
+                ui.add_space(12.0);
+                for (f, help) in [
+                    (Format::Original, "The photos whole, as the Original video shows them"),
+                    (
+                        Format::Short,
+                        "A YouTube short, upright (9:16): a crop over each picture shows what the short keeps. \
+                         Drag a crop to move it, its corners to resize it; double-click it for the middle again",
+                    ),
+                ] {
+                    if ui.selectable_label(self.short == (f == Format::Short), f.label()).on_hover_text(help).clicked() {
+                        self.short = f == Format::Short;
+                    }
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(egui::RichText::new("Drag the pane's edges to make the pictures bigger").font(t.font(10.5)).color(t.text_dim));
                 });
@@ -286,6 +311,14 @@ impl Reorder {
                     ))
                     .font(t.font(11.0))
                     .color(t.caution),
+                );
+            } else if self.short {
+                ui.label(
+                    egui::RichText::new(
+                        "Short: drag a crop to move it, a corner to resize it, double-click it for the middle; drag a picture by its name to reorder",
+                    )
+                    .font(t.font(11.0))
+                    .color(t.accent),
                 );
             } else {
                 ui.label(
@@ -335,6 +368,15 @@ impl Reorder {
         }
         if let Some(p) = ev.clicked {
             self.selected = Some(p);
+        }
+        match ev.crop {
+            Some((name, Some(c))) => {
+                self.crops.insert(name, c);
+            }
+            Some((name, None)) => {
+                self.crops.remove(&name);
+            }
+            None => {}
         }
         let moved = match ev.ask {
             Some(Ask::Front(r, i)) => self.rows.move_to((r, i), (r, 0)),
@@ -418,7 +460,18 @@ impl Reorder {
                 .on_disabled_hover_text("Put at least one photo in the timeline")
                 .clicked()
             {
-                *outcome = Some(Outcome::Save { order: self.rows.timeline.clone(), left_out: self.rows.left_out.clone() });
+                // (the crops of photos still in the folder)
+                let names: std::collections::HashSet<String> = self
+                    .rows
+                    .timeline
+                    .iter()
+                    .chain(&self.rows.left_out)
+                    .filter_map(|p| p.file_name())
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .collect();
+                let crops = self.crops.iter().filter(|(k, _)| names.contains(*k)).map(|(k, c)| (k.clone(), *c)).collect();
+                let format = if self.short { Format::Short } else { Format::Original };
+                *outcome = Some(Outcome::Save { order: self.rows.timeline.clone(), left_out: self.rows.left_out.clone(), format, crops });
             }
             if ui.button("Cancel").clicked() {
                 *outcome = Some(Outcome::Cancel);
@@ -496,6 +549,15 @@ impl Reorder {
                             .inner;
                         if r.clicked() {
                             ev.clicked = Some(path.clone());
+                        }
+                        // the short's crop, over the picture (on top, so it takes its drags)
+                        if self.short
+                            && let Some(Some(tex)) = thumb
+                        {
+                            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                            if let Some(c) = crop_ui(ui, t, r.rect, scale, tex, self.crops.get(&name).copied(), path) {
+                                ev.crop = Some((name, c));
+                            }
                         }
                         r.context_menu(|ui| {
                             if row == Row::Timeline {
@@ -699,6 +761,104 @@ fn tile_ui(
         tip = format!("{tip}\n{more}");
     }
     resp.on_hover_text(tip)
+}
+
+/// Where a tile at `tile` shows its thumbnail `tex`: fitted in its picture area.
+fn picture_rect(tile: egui::Rect, scale: f32, tex: &egui::TextureHandle) -> egui::Rect {
+    let pic = egui::Rect::from_min_size(tile.min + vec2(6.0, 6.0), vec2(tile.width() - 12.0, PICTURE_H * scale));
+    let s = tex.size_vec2();
+    let k = (pic.width() / s.x).min(pic.height() / s.y);
+    egui::Rect::from_center_size(pic.center(), s * k)
+}
+
+/// A short's 9:16 crop over a tile's picture: the rest dimmed, the crop outlined with a
+/// handle at each corner. Dragging inside moves it, a corner resizes it (the opposite
+/// corner holding), a double-click sets it back to the middle. A change, if any: `Some(None)`
+/// for the middle again.
+fn crop_ui(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    tile: egui::Rect,
+    scale: f32,
+    tex: &egui::TextureHandle,
+    crop: Option<Crop>,
+    path: &Path,
+) -> Option<Option<Crop>> {
+    let img = picture_rect(tile, scale, tex);
+    let aspect = tex.size_vec2().x / tex.size_vec2().y.max(1.0);
+    let c = crop.map_or(Crop::centred(aspect), |c| c.fitted(aspect));
+    let to_screen = |c: Crop| {
+        egui::Rect::from_min_size(
+            pos2(img.left() + c.x * img.width(), img.top() + c.y * img.height()),
+            vec2(c.w * img.width(), c.h * img.height()),
+        )
+    };
+    let r = to_screen(c);
+    let mut out = None;
+    // corners first, so they win over the body where they overlap
+    let hs = (8.0 * scale.sqrt()).clamp(8.0, 14.0);
+    let corners = [r.left_top(), r.right_top(), r.left_bottom(), r.right_bottom()];
+    let mut next = c;
+    let mut active = false;
+    for (k, &corner) in corners.iter().enumerate() {
+        let zone = egui::Rect::from_center_size(corner, vec2(hs, hs) * 1.6);
+        let resp = ui.interact(zone, egui::Id::unique(("crop-corner", path, k)), Sense::drag()).on_hover_cursor(if k == 0 || k == 3 {
+            CursorIcon::ResizeNwSe
+        } else {
+            CursorIcon::ResizeNeSw
+        });
+        if resp.dragged()
+            && let Some(p) = ui.input(|i| i.pointer.interact_pos())
+        {
+            active = true;
+            // the opposite corner holds; the crop as big as the pointer reaches either way
+            let anchor = corners[3 - k];
+            let (dx, dy) = ((p.x - anchor.x).abs() / img.width(), (p.y - anchor.y).abs() / img.height());
+            let (mw, mh) = (Crop::centred(aspect).w, Crop::centred(aspect).h);
+            let size = (dx / mw).max(dy / mh).clamp(0.2, 1.0);
+            let (w, h) = (mw * size, mh * size);
+            let (ax, ay) = ((anchor.x - img.left()) / img.width(), (anchor.y - img.top()) / img.height());
+            let x = if p.x < anchor.x { ax - w } else { ax };
+            let y = if p.y < anchor.y { ay - h } else { ay };
+            next = Crop { x, y, w, h }.fitted(aspect);
+        }
+    }
+    let body = ui
+        .interact(r.shrink(hs * 0.6), egui::Id::unique(("crop-body", path)), Sense::click_and_drag())
+        .on_hover_cursor(CursorIcon::Grab)
+        .on_hover_text("What the short shows: drag to move it, a corner to resize, double-click for the middle");
+    if body.dragged() {
+        active = true;
+        let d = body.drag_delta();
+        next = Crop { x: c.x + d.x / img.width(), y: c.y + d.y / img.height(), ..c }.fitted(aspect);
+    }
+    if body.double_clicked() {
+        out = Some(None);
+        next = Crop::centred(aspect);
+    } else if next != c {
+        out = Some(Some(next));
+    }
+    // drawn: the rest dimmed, the crop outlined, its corners
+    let r = to_screen(next);
+    let p = ui.painter();
+    let shade = Color32::from_black_alpha(150);
+    for band in [
+        egui::Rect::from_min_max(img.min, pos2(img.right(), r.top())),
+        egui::Rect::from_min_max(pos2(img.left(), r.bottom()), img.max),
+        egui::Rect::from_min_max(pos2(img.left(), r.top()), pos2(r.left(), r.bottom())),
+        egui::Rect::from_min_max(pos2(r.right(), r.top()), pos2(img.right(), r.bottom())),
+    ] {
+        if band.width() > 0.0 && band.height() > 0.0 {
+            p.rect_filled(band, 0.0, shade);
+        }
+    }
+    let hot = active || body.hovered();
+    p.rect_stroke(r, 0.0, Stroke::new(if hot { 2.0 } else { 1.5 }, t.accent), egui::StrokeKind::Inside);
+    for corner in [r.left_top(), r.right_top(), r.left_bottom(), r.right_bottom()] {
+        p.rect_filled(egui::Rect::from_center_size(corner, vec2(hs, hs) * 0.75), 2.0, t.accent);
+    }
+    p.text(r.center_top() + vec2(0.0, 9.0), egui::Align2::CENTER_CENTER, "9:16", egui::FontId::proportional(9.5), Color32::WHITE);
+    out
 }
 
 /// A photo's thumbnail, turned as its camera says; ffmpeg reads what the picture library

@@ -137,6 +137,15 @@ pub enum VideoSize {
 impl VideoSize {
     pub const ALL: [VideoSize; 3] = [VideoSize::Hd, VideoSize::Uhd, VideoSize::Preview];
 
+    /// Width and height in pixels, in a format: a short is the same size upright.
+    pub fn dims_for(self, format: Format) -> (u32, u32) {
+        let (w, h) = self.dims();
+        match format {
+            Format::Original => (w, h),
+            Format::Short => (h, w),
+        }
+    }
+
     /// Width and height in pixels.
     pub fn dims(self) -> (u32, u32) {
         match self {
@@ -152,6 +161,68 @@ impl VideoSize {
             VideoSize::Uhd => "4K",
             VideoSize::Preview => "quick preview",
         }
+    }
+}
+
+/// The video's shape: the photos as they are (16:9), or upright for a short (9:16), each
+/// photo cut to the crop set in Reorder images, or its middle (D72).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Format {
+    #[default]
+    Original,
+    Short,
+}
+
+impl Format {
+    pub const ALL: [Format; 2] = [Format::Original, Format::Short];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Format::Original => "Original",
+            Format::Short => "Short",
+        }
+    }
+}
+
+/// The part of a photo a short shows, as shares of the photo as seen (turned as its
+/// camera says): its left and top edges, width and height, 0 to 1. Kept 9:16 in the
+/// photo's pixels (`fitted`).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Crop {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+/// A short's width over its height.
+pub const SHORT_ASPECT: f32 = 9.0 / 16.0;
+
+impl Crop {
+    /// The largest 9:16 crop of a photo `aspect` wide (its width over its height),
+    /// centred: what a short shows of a photo without a crop of its own.
+    pub fn centred(aspect: f32) -> Crop {
+        let (w, h) = Crop::span(aspect, 1.0);
+        Crop { x: (1.0 - w) / 2.0, y: (1.0 - h) / 2.0, w, h }
+    }
+
+    /// The width and height shares of a 9:16 crop `size` of the largest one, in a photo
+    /// `aspect` wide.
+    fn span(aspect: f32, size: f32) -> (f32, f32) {
+        let aspect = aspect.max(0.01);
+        // h = w × aspect ÷ (9/16), so the crop is 9:16 in pixels
+        let (w, h) = if aspect >= SHORT_ASPECT { (SHORT_ASPECT / aspect, 1.0) } else { (1.0, aspect / SHORT_ASPECT) };
+        (w * size, h * size)
+    }
+
+    /// Kept 9:16 in a photo `aspect` wide, no smaller than a fifth of the largest, and
+    /// inside the photo, around the same centre as far as it can be.
+    pub fn fitted(self, aspect: f32) -> Crop {
+        let (mw, _) = Crop::span(aspect, 1.0);
+        let size = (self.w / mw).clamp(0.2, 1.0);
+        let (w, h) = Crop::span(aspect, size);
+        let (cx, cy) = (self.x + self.w / 2.0, self.y + self.h / 2.0);
+        Crop { x: (cx - w / 2.0).clamp(0.0, 1.0 - w), y: (cy - h / 2.0).clamp(0.0, 1.0 - h), w, h }
     }
 }
 
@@ -224,6 +295,13 @@ pub struct Slideshow {
     pub fps: u32,
     /// The video export's frame size.
     pub video: VideoSize,
+    /// The video's shape: Original, or a Short (9:16).
+    #[serde(default)]
+    pub format: Format,
+    /// The photos' crops for a short, by file name (set in Reorder images); a photo
+    /// without one shows its middle.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub crops: std::collections::BTreeMap<String, Crop>,
 }
 
 impl Default for Slideshow {
@@ -252,6 +330,8 @@ impl Default for Slideshow {
             left_out: Vec::new(),
             fps: 25,
             video: VideoSize::Hd,
+            format: Format::Original,
+            crops: Default::default(),
         }
     }
 }
@@ -264,6 +344,11 @@ impl Slideshow {
         let mut found = crate::resolve::photos(folder, self.order)?;
         found.retain(|p| !self.is_left_out(p));
         Ok(if self.order == crate::resolve::PhotoOrder::Custom { crate::resolve::arrange(found, &self.arranged) } else { found })
+    }
+
+    /// A photo's crop for a short, if one was set.
+    pub fn crop_of(&self, photo: &std::path::Path) -> Option<Crop> {
+        photo.file_name().and_then(|n| n.to_str()).and_then(|n| self.crops.get(n)).copied()
     }
 
     /// Whether a photo of the folder is taken out of the timeline.
@@ -976,5 +1061,30 @@ mod music {
         for b in [4.0, 12.0] {
             assert!(plan.starts().any(|t| (t - b * bar).abs() < 1e-6), "no change at bar {b}: {:?}", plan.starts);
         }
+    }
+}
+
+#[cfg(test)]
+mod crop_tests {
+    use super::{Crop, Format, SHORT_ASPECT, VideoSize};
+
+    /// The largest crop is 9:16 in pixels and centred; a crop dragged out of the photo or
+    /// out of shape comes back inside it and 9:16.
+    #[test]
+    fn crops_stay_nine_by_sixteen_inside_the_photo() {
+        let ratio = |c: Crop, aspect: f32| c.w * aspect / c.h;
+        for aspect in [16.0 / 9.0, 4.0 / 3.0, 1.0, 9.0 / 16.0, 2.0 / 3.0] {
+            let c = Crop::centred(aspect);
+            assert!((ratio(c, aspect) - SHORT_ASPECT).abs() < 1e-4, "{aspect}");
+            assert!(c.w <= 1.0 && c.h <= 1.0 && (c.w - 1.0).abs().min((c.h - 1.0).abs()) < 1e-6);
+            assert!((c.x + c.w / 2.0 - 0.5).abs() < 1e-6 && (c.y + c.h / 2.0 - 0.5).abs() < 1e-6);
+            let off = Crop { x: 0.9, y: -0.4, w: c.w * 0.5, h: c.h * 0.8 }.fitted(aspect);
+            assert!((ratio(off, aspect) - SHORT_ASPECT).abs() < 1e-4);
+            assert!(off.x >= 0.0 && off.y >= 0.0 && off.x + off.w <= 1.0 + 1e-6 && off.y + off.h <= 1.0 + 1e-6);
+            assert!((off.w / c.w - 0.5).abs() < 1e-4);
+        }
+        assert_eq!(VideoSize::Hd.dims_for(Format::Short), (1080, 1920));
+        assert_eq!(VideoSize::Uhd.dims_for(Format::Short), (2160, 3840));
+        assert_eq!(VideoSize::Preview.dims_for(Format::Short), (480, 854));
     }
 }

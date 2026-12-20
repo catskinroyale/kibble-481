@@ -20,7 +20,7 @@ use dd_seq::render::render_wav;
 
 use crate::doc::Document;
 use crate::shots::{Shot, layers, shots};
-use crate::slideshow::VideoSize;
+use crate::slideshow::{Crop, Format, VideoSize};
 
 /// Where ffmpeg is: `$KIBBLE_FFMPEG`, beside the app, on the `PATH`, or where Homebrew
 /// and the usual installers put it.
@@ -75,11 +75,39 @@ fn encoder(ff: &Path, size: VideoSize) -> Vec<String> {
     v.iter().map(|s| s.to_string()).collect()
 }
 
-/// A photo as the frame shows it: scaled to fit (turned as its camera says), centred
-/// on black, as RGB bytes.
-fn load(ff: &Path, photo: &Path, (w, h): (u32, u32)) -> Result<Vec<u8>, String> {
+/// How a photo is cut before it's fitted: whole (Original), or for a short its crop,
+/// else the largest 9:16 middle.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Cut {
+    Whole,
+    Middle,
+    Crop(Crop),
+}
+
+/// The ffmpeg filter cutting a photo so.
+fn cut_filter(cut: Cut) -> String {
+    match cut {
+        Cut::Whole => String::new(),
+        // (the largest 9:16 that fits, centred)
+        Cut::Middle => "crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',".into(),
+        Cut::Crop(c) => {
+            format!(
+                "crop=iw*{:.6}:ih*{:.6}:iw*{:.6}:ih*{:.6},",
+                c.w.clamp(0.01, 1.0),
+                c.h.clamp(0.01, 1.0),
+                c.x.clamp(0.0, 1.0),
+                c.y.clamp(0.0, 1.0)
+            )
+        }
+    }
+}
+
+/// A photo as the frame shows it: cut (for a short), scaled to fit (turned as its camera
+/// says), centred on black, as RGB bytes.
+fn load(ff: &Path, photo: &Path, (w, h): (u32, u32), cut: Cut) -> Result<Vec<u8>, String> {
     let fit = format!(
-        "scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=rgb24"
+        "{}scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=rgb24",
+        cut_filter(cut)
     );
     let out = Command::new(ff)
         .args(["-v", "error", "-i"])
@@ -155,7 +183,15 @@ pub fn export_video(doc: &Document, fonts: &FontBank, out: &Path, progress: &Ato
     });
     let made = audio.and_then(|secs| {
         let shots = shots(&plan, photos.len(), g, fps, frames_for(secs, fps));
-        encode(&ff, &photos, &shots, &wav, secs, fps, g.video, out, progress, cancel)
+        // a short: each photo cut to its crop, or its middle
+        let cuts: Vec<Cut> = photos
+            .iter()
+            .map(|p| match g.format {
+                Format::Original => Cut::Whole,
+                Format::Short => g.crop_of(p).map_or(Cut::Middle, Cut::Crop),
+            })
+            .collect();
+        encode(&ff, &photos, &cuts, &shots, &wav, secs, fps, (g.video, g.format), out, progress, cancel)
     });
     let _ = std::fs::remove_file(&wav);
     if made.is_err() {
@@ -174,17 +210,18 @@ fn frames_for(audio_secs: f64, fps: u32) -> u64 {
 fn encode(
     ff: &Path,
     photos: &[PathBuf],
+    cuts: &[Cut],
     shots: &[Shot],
     wav: &Path,
     audio_secs: f64,
     fps: u32,
-    video: VideoSize,
+    (video, format): (VideoSize, Format),
     out: &Path,
     progress: &AtomicU32,
     cancel: &AtomicBool,
 ) -> Result<Made, String> {
     let frames = frames_for(audio_secs, fps);
-    let dims @ (w, h) = video.dims();
+    let dims @ (w, h) = video.dims_for(format);
     let rate = fps.to_string();
     let mut cmd = Command::new(ff);
     cmd.args(["-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", &format!("{w}x{h}"), "-framerate", &rate, "-i", "-", "-i"])
@@ -227,7 +264,7 @@ fn encode(
             for &(j, a) in &seen {
                 let photo = &photos[shots[j].photo];
                 let img = cache.entry(j).or_insert_with(|| {
-                    load(ff, photo, dims).unwrap_or_else(|e| {
+                    load(ff, photo, dims, cuts.get(shots[j].photo).copied().unwrap_or(Cut::Whole)).unwrap_or_else(|e| {
                         unread.push(format!("{}: {e}", photo.display()));
                         vec![0; size]
                     })
@@ -269,7 +306,7 @@ fn encode(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::slideshow::{Slideshow, Transition, VideoSize};
+    use crate::slideshow::{Crop, Format, Slideshow, Transition, VideoSize};
 
     /// A plain colour as a 24-bit BMP.
     fn bmp(path: &Path, w: u32, h: u32, rgb: [u8; 3]) {
@@ -452,6 +489,79 @@ mod tests {
         assert!(info.contains("width=854") && info.contains("height=480") && info.contains("r_frame_rate=24/1"), "{info}");
         let red = pixel(&out, 60);
         assert!(red[0] > 230 && red[1] < 40, "{red:?}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Three upright bands, red, green and blue, left to right, as a 24-bit BMP.
+    fn bands(path: &Path, w: u32, h: u32) {
+        let row = (w * 3).div_ceil(4) * 4;
+        let mut b = b"BM".to_vec();
+        let le = |v: u32| v.to_le_bytes();
+        b.extend(le(54 + row * h));
+        b.extend([0; 4]);
+        b.extend(le(54));
+        b.extend(le(40));
+        b.extend(le(w));
+        b.extend(le(h));
+        b.extend([1, 0, 24, 0]);
+        b.extend([0; 24]);
+        for _ in 0..h {
+            for x in 0..row {
+                let px = x / 3;
+                let band = if px < w / 3 {
+                    [0, 0, 250]
+                } else if px < 2 * w / 3 {
+                    [0, 250, 0]
+                } else {
+                    [250, 0, 0]
+                };
+                b.push(if x < w * 3 { band[(x % 3) as usize] } else { 0 });
+            }
+        }
+        std::fs::write(path, b).unwrap();
+    }
+
+    /// A short is upright (480×854 for the quick preview), each photo cut to its crop, or
+    /// without one its middle.
+    #[test]
+    fn a_short_is_upright_and_honours_the_crops() {
+        if ffmpeg().is_none() {
+            eprintln!("no ffmpeg: skipped");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("kibble-video-short-{}", std::process::id()));
+        let photos = dir.join("photos");
+        std::fs::create_dir_all(&photos).unwrap();
+        bands(&photos.join("1.bmp"), 192, 108);
+        bands(&photos.join("2.bmp"), 192, 108);
+        let r = dd_seq::compose::Recipe { seed: 7, ..Default::default() };
+        let p = dd_seq::compose::compose(&r, 120.0, (4, 4), 8);
+        let aspect = 192.0 / 108.0;
+        let right = Crop { x: 1.0, ..Crop::centred(aspect) }.fitted(aspect);
+        let mut gallery = Slideshow {
+            folder: Some(photos.clone()),
+            hold: 4.0,
+            exact: true,
+            follow_music: false,
+            intro_bars: 1,
+            transition: Transition::Cut,
+            fps: 24,
+            video: VideoSize::Preview,
+            format: Format::Short,
+            ..Slideshow::default()
+        };
+        gallery.crops.insert("2.bmp".into(), right);
+        let doc = Document { project: p, gallery, ..Document::default() };
+        let out = dir.join("short.mp4");
+        let made = export_video(&doc, &FontBank::default(), &out, &AtomicU32::new(0), &AtomicBool::new(false)).unwrap();
+        assert_eq!(made.dims, (480, 854));
+        let info = probe(&out, "stream=width,height");
+        assert!(info.contains("width=480") && info.contains("height=854"), "{info}");
+        // the first, without a crop: its middle, green; the second cut to its right, blue
+        let first = pixel(&out, 72);
+        assert!(first[1] > 200 && first[0] < 60 && first[2] < 60, "{first:?}");
+        let second = pixel(&out, 72 + 96);
+        assert!(second[2] > 200 && second[0] < 60 && second[1] < 60, "{second:?}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

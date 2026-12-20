@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.18.0 — 2026-12-20
+
+- **YouTube shorts**: the gallery's video can be made upright, 9:16, from the same
+  score.
+  - In **Reorder images**, switch to **Short**: a 9:16 crop sits over each picture.
+    Drag it to move it, drag a corner to resize it, double-click it for the middle again.
+    **Save and close** keeps the crops with the piece.
+  - **Export video** has a **Format** switch, **Original** or **Short**; the quick
+    preview, HD and 4K all work in either (480×854, 1080×1920, 2160×3840 as a short).
+    A short honours your crops, and a photo you didn't crop shows its middle.
+  - `--short` (and `--original`) for `kibble-481-cli video`.
+
 ## 0.17.0 — 2026-12-20
 
 The first Windows build since 0.16.0, so on Windows it also brings 0.16.1 to 0.16.3:

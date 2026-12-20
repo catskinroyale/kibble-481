@@ -6,7 +6,7 @@ A synthesiser and sequencer in one window, for writing neon-noir film scores in 
 rain on dark streets, sagging polysynth brass, bells falling like water, a lone sax at
 3 a.m. You play it, record it, edit it on a piano roll, mix it, and hand the soundtrack
 and a gallery of your photos to Final Cut Pro or DaVinci Resolve as a ready-made
-timeline, or as a finished HD or 4K video.
+timeline, or as a finished HD or 4K video, landscape or as an upright YouTube short.
 
 ```sh
 cargo run --release -p dd-desktop        # the app
@@ -860,8 +860,15 @@ sort together and never overwrite each other (stems and the gallery export's fil
     the timeline's end. **Folder order** puts the timeline back in the folder's order.
   - Drag the pane's edges or its corner to make it, and the pictures, bigger. The bar
     between the rows gives either more room.
+  - **Original | Short** at the top: in **Short** each picture shows a 9:16 crop, what
+    an upright YouTube short keeps of it, the rest dimmed. Drag the crop to move it
+    (it stops at the photo's edges), drag a corner to make it bigger or smaller (the
+    opposite corner holds; it stays 9:16), double-click it for the middle again. Drag a
+    picture by its name to reorder it in this mode. A photo you don't crop shows its
+    middle.
   - **Save and close**: both exports use that order (**Your order** under Photos) and
-    leave out what you left out. Photos added to the folder later go at the end.
+    leave out what you left out. Photos added to the folder later go at the end. Saved in
+    Short, the crops are kept with the piece and the video export is set to Short.
 - **Gallery as HD or 4K video** (Export menu, or **Export video** at the foot of Plan and
   export, three buttons badged **SD** for the quick preview, **1080** and **4K**): the same photos over the
   soundtrack as a finished 1920×1080 (HD) or 3840×2160 (4K UHD) H.264 video (`.mp4` or `.mov`, AAC audio, Rec. 709)
@@ -872,7 +879,13 @@ sort together and never overwrite each other (stems and the gallery export's fil
   schedule as the exported timeline, so each change and fade lands on the frame the
   timeline and markers give, and the video runs exactly as long as the soundtrack with
   its tail (to the next whole frame). Photos are scaled to fit, with black bars around
-  portrait or odd-shaped ones. It needs **ffmpeg**, which isn't bundled (macOS:
+  portrait or odd-shaped ones.
+- **Format: Original or Short** (above the video buttons): **Short** makes the same
+  video upright for a YouTube short, 9:16: 1080×1920 (HD), 2160×3840 (4K) or 480×854
+  (the quick preview), the score and its timings the same. Each photo is cut to the crop
+  you set in Reorder images (Short), or its middle, and fills the frame. The video
+  buttons show the size each makes; the suggested file name ends in `short`. The
+  Final Cut Pro and Resolve exports stay landscape. It needs **ffmpeg**, which isn't bundled (macOS:
   `brew install ffmpeg`; Windows: `ffmpeg.exe` beside Kibble-481 or on the `PATH`; or
   set `KIBBLE_FFMPEG`). Beside the video goes the piece as a `.kibble` (saved with every
   video export, so you can always come back to exactly what made it); nothing else.
@@ -984,6 +997,8 @@ kibble-481-cli video night.kibble night-4k.mp4 --photos ~/Pictures/harbour --4k
   the photos need.
 - `--fps 24|25|30|50|60`; `--4k` for 3840×2160 (else 1920×1080); `--preview` for a quick
   854×480 look at the timing, encoded fast (the soundtrack is the same full-quality mix).
+- `--short` for an upright YouTube short (9:16, the sizes turned on end), each photo cut
+  to the crop the `.kibble` has for it or its middle; `--original` for landscape.
 - `--transition crossfade|black|cut|in|out|inout` with `--fade`, or `--fade-in` and
   `--fade-out`; `--first-fade-in <secs>` for the first photo; `--stretch-final-fade`
   holds the last one's fade to the end of the music.

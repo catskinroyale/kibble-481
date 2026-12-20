@@ -1779,3 +1779,27 @@ saved unless asked for.
   `-cues.csv` beside them (D33, D64 had them); the `.kibble` holds the project and its MIDI.
   A cue list is now **Export › Cue List (CSV)…** (`export::save_cues`), beside MIDI File.
   Resolve's `.edl` markers stay: the editor reads them, they aren't a save file.
+
+## D72 — YouTube shorts: a format, crops set in Reorder images (2026-12-20)
+
+Asked for a YouTube short export from the same score: a Short mode in Reorder images
+with a movable, resizable 9:16 crop on each image, saved with the gallery; a toggle in
+the video export between Short and Original; the three renditions in either; the crops
+honoured.
+
+- **`Slideshow::format`** (`Format::Original`/`Short`) and **`Slideshow::crops`** (by file
+  name, like `left_out` and `arranged`, so they survive the folder being listed again).
+  Old files read Original and no crops.
+- **A crop is shares of the photo as seen** (`Crop {x, y, w, h}`), kept 9:16 in its
+  pixels by `Crop::fitted` (which knows the photo's shape: the thumbnail's, turned as its
+  camera says, as ffmpeg turns it). No pixel sizes are stored, so a crop holds at any
+  resolution. A photo without one shows its largest middle 9:16 (`Crop::centred`, and an
+  ffmpeg expression in the render, so it needs no size there either).
+- **The sizes turned on end** (`VideoSize::dims_for`): HD 1080×1920, 4K 2160×3840, the
+  preview 480×854, so the encoder settings, which go by pixel count, stay right.
+- **In the pane**: the crop is laid over the tile after its drag source, so it takes the
+  drags inside it; the tile still reorders by its name and margins. Corners resize about
+  the opposite corner; the body moves. Saving in Short also sets the gallery's format to
+  Short (and Original back), so what was laid out is what exports; the export switch
+  changes it either way.
+- The editor exports (FCPXML) stay landscape: a short is a finished video.
