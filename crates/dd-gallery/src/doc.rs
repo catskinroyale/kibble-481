@@ -332,6 +332,54 @@ mod tests {
         let _ = std::fs::remove_dir_all(&moved);
     }
 
+    /// Every setting of a synth track's patch, both layers and the voice, is kept in the
+    /// `.kibble`, as are the effects (warmth among them): an edited patch opens as it was.
+    #[test]
+    fn a_kibble_keeps_every_synth_setting() {
+        use dd_dsp::patch::{LfoShape, Patch};
+        use dd_seq::project::Source;
+        let dir = std::env::temp_dir().join(format!("kibble-synth-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut doc = Document::new(compose(&Recipe::random(5), 70.0, (4, 4), 8));
+        let mut p = Patch {
+            name: "Edited".into(),
+            mono: true,
+            glide: 0.31,
+            sag: -37.0,
+            sag_time: 1.7,
+            bend_range: 7.0,
+            drift: 4.5,
+            spread: 0.23,
+            ring: 0.41,
+            gain_db: -3.5,
+            ..Patch::default()
+        };
+        p.lfo_shape = LfoShape::ALL[LfoShape::ALL.len() - 1];
+        (p.lfo_rate, p.lfo_delay, p.vibrato, p.lfo_to_filter, p.tremolo, p.wheel_vibrato) = (3.3, 0.7, 12.0, 0.9, 0.2, 55.0);
+        (p.touch_filter, p.touch_vibrato, p.touch_bend) = (1.1, 21.0, -40.0);
+        for (k, l) in p.layers.iter_mut().enumerate() {
+            let f = k as f32 + 1.0;
+            l.on = true;
+            (l.level, l.octave, l.detune, l.pan) = (0.61 / f, -1 + k as i8, 7.5 * f, -0.3 * f);
+            (l.saw, l.pulse, l.width, l.pwm, l.sine, l.noise) = (0.2 * f, 0.33, 0.27, 0.15, 0.44, 0.05 * f);
+            (l.fm_ratio, l.fm_depth, l.fm_decay, l.drive) = (3.5, 0.3, 1.25, 0.12);
+            (l.hpf, l.hpf_res, l.lpf, l.lpf_res, l.env_amount, l.key_track) = (88.0, 0.2, 2345.0, 0.37, 2.2, 0.6);
+            (l.filter_env.attack, l.filter_env.decay, l.filter_env.sustain, l.filter_env.release) = (0.02, 0.9, 0.4, 1.6);
+            (l.amp_env.attack, l.amp_env.decay, l.amp_env.sustain, l.amp_env.release) = (0.3, 0.5, 0.8, 2.4);
+            (l.vel_to_filter, l.vel_to_amp) = (1.3, 0.55);
+        }
+        doc.project.tracks[0].source = Source::Synth(p.clone());
+        doc.project.fx.warmth_on = true;
+        doc.project.fx.warmth = 0.72;
+        let path = dir.join("synth.kibble");
+        doc.save(&path, &FontBank::default()).unwrap();
+        let o = Document::open(&path).unwrap();
+        assert_eq!(o.doc.project.tracks[0].source, Source::Synth(p));
+        assert_eq!(o.doc.project.fx, doc.project.fx);
+        assert_eq!(o.doc.project, doc.project);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A SoundFont saved beside the archive loads as it opens; one that's gone leaves its
     /// track on the style's sound for its part, and says so.
     #[test]

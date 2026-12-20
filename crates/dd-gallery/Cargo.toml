@@ -10,3 +10,6 @@ dd-seq.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+dd-dsp.workspace = true

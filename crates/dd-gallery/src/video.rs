@@ -123,22 +123,12 @@ pub struct Made {
     pub audio: f64,
     /// Photos that couldn't be read, shown as black.
     pub unread: Vec<String>,
-    /// The score as a MIDI file and the image changes as a cue list, beside the video,
-    /// to import again later.
-    pub midi: PathBuf,
-    pub cues: PathBuf,
-}
-
-/// The MIDI file and cue list saved beside a video at `out`: `<name>.mid` and
-/// `<name>-cues.csv`, as the Resolve export names its cue list.
-pub fn companions(out: &Path) -> (PathBuf, PathBuf) {
-    let name = out.file_stem().map_or("Untitled".into(), |n| n.to_string_lossy().into_owned());
-    (out.with_extension("mid"), out.with_file_name(format!("{name}-cues.csv")))
 }
 
 /// Render the gallery as a video at `out` (`.mp4`, or `.mov`): the soundtrack first
-/// (to a WAV beside it, removed after), then every frame; then the score's MIDI file
-/// and the cue list beside it (`companions`). `progress` counts to 1000.
+/// (to a WAV beside it, removed after), then every frame. Nothing else is left beside
+/// it: the app saves the piece as a `.kibble` there, which holds everything (D71); a
+/// MIDI file or cue list is saved only when asked for. `progress` counts to 1000.
 pub fn export_video(doc: &Document, fonts: &FontBank, out: &Path, progress: &AtomicU32, cancel: &AtomicBool) -> Result<Made, String> {
     let ff = ffmpeg().ok_or(NO_FFMPEG)?;
     let g = &doc.gallery;
@@ -171,14 +161,7 @@ pub fn export_video(doc: &Document, fonts: &FontBank, out: &Path, progress: &Ato
     if made.is_err() {
         let _ = std::fs::remove_file(out);
     }
-    let mut made = made?;
-    // the score and the image changes, to import again
-    (made.midi, made.cues) = companions(out);
-    dd_seq::midi_file::save(&doc.project, &made.midi)
-        .map_err(|e| format!("The video is made, but the MIDI file couldn't be saved: {e}"))?;
-    std::fs::write(&made.cues, plan.limit(photos.len() as u32).cue_csv(g.dissolve()))
-        .map_err(|e| format!("The video is made, but the cue list couldn't be saved: {e}"))?;
-    Ok(made)
+    made
 }
 
 /// The video's frames: as long as the soundtrack, to the next whole frame.
@@ -280,7 +263,7 @@ fn encode(
         return Err(format!("ffmpeg couldn't make the video: {}", errors.lines().last().unwrap_or("no reason given")));
     }
     progress.store(1000, Ordering::Relaxed);
-    Ok(Made { dims, frames, fps, secs: frames as f64 / fps as f64, audio: audio_secs, unread, ..Made::default() })
+    Ok(Made { dims, frames, fps, secs: frames as f64 / fps as f64, audio: audio_secs, unread })
 }
 
 #[cfg(test)]
@@ -380,14 +363,11 @@ mod tests {
         assert_eq!(made.frames, (made.audio * 30.0).ceil() as u64);
         assert!(made.audio >= doc.project.music_secs());
         assert!(!dir.join("gallery.soundtrack.wav").exists());
-        // the score and the changes beside it, to import again
-        assert_eq!((made.midi.clone(), made.cues.clone()), (dir.join("gallery.mid"), dir.join("gallery-cues.csv")));
-        let back = dd_seq::midi_file::load(&made.midi, &FontBank::default()).unwrap();
-        assert_eq!(
-            back.tracks.iter().map(|t| t.notes.len()).sum::<usize>(),
-            doc.project.tracks.iter().map(|t| t.notes.len()).sum::<usize>()
-        );
-        let cues = std::fs::read_to_string(&made.cues).unwrap();
+        // nothing beside it but the video: no MIDI file or cue list unless asked for
+        assert!(!dir.join("gallery.mid").exists() && !dir.join("gallery-cues.csv").exists());
+        let cues = dir.join("cues.csv");
+        crate::export::save_cues(&doc, &cues).unwrap();
+        let cues = std::fs::read_to_string(&cues).unwrap();
         assert_eq!(cues.lines().count(), 3, "{cues}");
         assert!(cues.lines().nth(1).unwrap().starts_with("1,0:02.00,0:06.00"), "{cues}");
         // the intro black; the first photo rising from black from 2 s (frame 60) over 1 s

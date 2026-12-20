@@ -1,7 +1,8 @@
 //! Everything a video editor (Final Cut Pro or DaVinci Resolve) needs for a gallery, in
 //! one folder: the soundtrack, a timeline with each photo at its change and a dissolve
-//! between them, the changes as markers, a cue list, and the piece itself as a
-//! `.kibble` to come back to.
+//! between them, the changes as markers, and the piece itself as a `.kibble` to come
+//! back to, which holds everything (its score as MIDI among it). A cue list is saved
+//! only when asked for (`save_cues`), as a MIDI file is (D71).
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32};
@@ -18,7 +19,6 @@ pub struct Exported {
     pub timeline: Option<PathBuf>,
     /// The EDL of markers (Resolve's; Final Cut has them in the timeline).
     pub markers: Option<PathBuf>,
-    pub cues: PathBuf,
     /// The piece as exported, to open again.
     pub kibble: PathBuf,
     pub stems: Vec<PathBuf>,
@@ -57,7 +57,7 @@ fn utc_stamp(secs: u64) -> String {
 }
 
 /// Write `<dir>/<name>.wav`, `.fcpxml` (when there are photos), for Resolve `.edl`,
-/// `-cues.csv` and `.kibble`, and with `stems`, `<name> - <track>.wav` for every track.
+/// and `.kibble`, and with `stems`, `<name> - <track>.wav` for every track.
 /// The name is usually `version_name`.
 #[allow(clippy::too_many_arguments)]
 pub fn export_for(
@@ -77,7 +77,6 @@ pub fn export_for(
     let photos = g.photos()?;
     // as many images as there are photos, or as were asked for without a folder
     let plan = doc.plan_for(if photos.is_empty() { g.images as usize } else { photos.len() });
-    let fade = g.dissolve();
     let wav = dir.join(format!("{title}.wav"));
     let audio_secs = render_wav(p, fonts, None, &wav, progress, cancel)?;
     let mut out = Exported { wav: wav.clone(), ..Exported::default() };
@@ -102,11 +101,19 @@ pub fn export_for(
         std::fs::write(&edl, resolve::marker_edl(&plan, g.fps, &p.title)).map_err(|e| e.to_string())?;
         out.markers = Some(edl);
     }
-    out.cues = dir.join(format!("{title}-cues.csv"));
-    std::fs::write(&out.cues, plan.cue_csv(fade)).map_err(|e| e.to_string())?;
     out.kibble = dir.join(format!("{title}.{}", crate::doc::EXTENSION));
     doc.save(&out.kibble, fonts)?;
     Ok(out)
+}
+
+/// The image changes as a cue list (CSV), for the photos in the gallery's folder or as
+/// many images as it asks for without one: saved only when asked for.
+pub fn save_cues(doc: &Document, path: &Path) -> Result<(), String> {
+    let g = &doc.gallery;
+    let photos = g.photos()?;
+    let n = if photos.is_empty() { g.images as usize } else { photos.len() };
+    let plan = doc.plan_for(n);
+    std::fs::write(path, plan.limit(n as u32).cue_csv(g.dissolve())).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

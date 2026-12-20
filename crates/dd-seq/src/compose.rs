@@ -181,6 +181,10 @@ pub enum Style {
     /// breath of voices, violas low, a horn far off, faint dark glass, a sea breeze and
     /// worn tape; seven minutes and a quarter, loop-friendly.
     Haar,
+    /// A foundation to build on (D70): a calm, wet, foggy ambient drone for black-and-
+    /// white landscapes, shaped by its own controls (`Recipe::controls`): eleven dials
+    /// in four layers and the sections' number, contrast and arc.
+    Fogline,
 }
 
 /// The sounds added to the palette for Homeward: the other styles leave them out of
@@ -188,7 +192,7 @@ pub enum Style {
 pub(crate) const HOMEWARD_SOUNDS: [&str; 5] = ["Synth Strings (FreePats)", "Viola", "Clarinet", "French Horn", "Concert Harp (FreePats)"];
 
 impl Style {
-    pub const ALL: [Style; 26] = [
+    pub const ALL: [Style; 27] = [
         Style::Nocturne,
         Style::Pursuit,
         Style::Blackout,
@@ -215,11 +219,12 @@ impl Style {
         Style::Sunreel,
         Style::Mistlight,
         Style::Haar,
+        Style::Fogline,
     ];
 
     /// The styles grouped by kind, in the order the Score tab shows them: (name, what
     /// they share, the styles). Every style is in exactly one.
-    pub const FAMILIES: [(&'static str, &'static str, &'static [Style]); 6] = [
+    pub const FAMILIES: [(&'static str, &'static str, &'static [Style]); 7] = [
         (
             "City noir",
             "The neon-noir scores: rain-soaked streets, synth brass, bells and a lone lead",
@@ -242,6 +247,11 @@ impl Style {
         ),
         ("Landscape", "Beatless and warm, outdoors: field sounds, soft pads, keys and a drone", &[Style::Canopy, Style::Tarn]),
         ("Piano & drone", "Beatless and sparse: a single piano line over a drone, little else", &[Style::Glassmere, Style::QuietHours]),
+        (
+            "Foundation",
+            "A base to build on: set its controls layer by layer, then shape it further with the tracks' dials, Remix and sections",
+            &[Style::Fogline],
+        ),
     ];
 
     /// The group it is shown in.
@@ -282,6 +292,7 @@ impl Style {
             Style::DeepField => "Deep Field",
             Style::Mistlight => "Mistlight",
             Style::Haar => "Haar",
+            Style::Fogline => "Fogline",
             Style::Sunreel => "Sunreel",
         }
     }
@@ -349,6 +360,9 @@ impl Style {
             Style::Mistlight => {
                 "Calm and comforting, standing in mist at dawn, for still black-and-white photographs of fog: soft-edged, spacious and quiet, with no rhythm and no melody to follow, changing over many seconds through gentle filter swells and layers fading in and out: a deep, warm drone with its fifth breathing in and out, a warm pad holding each chord for forty seconds, a breathy haze above, soft bowed strings and a low cello, faint distant shimmer, long reverb tails and a haze of old tape; six minutes and forty seconds, starting and ending alike so it loops, in F major"
             }
+            Style::Fogline => {
+                "A foundation to build on, not a finished score: a calm, wet, foggy ambient drone for black-and-white landscapes, a deep, warm drone with a soft sub hum beneath it and slow pads floating above like mist, soft-edged, spacious and quiet, long reverb tails and a faint tape haze; no drums, no melody, nothing sharp. Shape it with its controls, layer by layer: the low end, the pads, space and weather, texture, and how its sections evolve"
+            }
             Style::Haar => {
                 "Mistlight's variation: sea fog rolling in off the coast at dawn, calm and still, for black-and-white photographs of fog. No rhythm and no melody, changing over many seconds as layers come and go: a deep drone with a choir on its fifth, an ashen grey pad holding each chord for forty-odd seconds, a breath of voices, violas bowing low, a horn far off across the water swelling and fading in the middle, faint dark glass high above, a sea breeze and the hiss of old tape, in a large, dark hall; seven minutes and a quarter, starting and ending alike so it loops, in E♭ Lydian"
             }
@@ -389,6 +403,7 @@ impl Style {
             Style::DeepField => 40.0,
             Style::Mistlight => 48.0,
             Style::Haar => 44.0,
+            Style::Fogline => 46.0,
             Style::Sunreel => 86.0,
         }
     }
@@ -430,6 +445,11 @@ impl Style {
         if let Some(m) = self.mode() {
             r.mode = m;
         }
+        // Fogline keeps any key, but comforting: the Phrygian's and the harmonic minor's
+        // edges smoothed to the natural minor
+        if self == Style::Fogline && matches!(r.mode, Mode::Phrygian | Mode::HarmonicMinor) {
+            r.mode = Mode::Aeolian;
+        }
     }
 
     /// The length it is written for, if any, which choosing it sets: Deep Field's ten
@@ -438,6 +458,7 @@ impl Style {
         match self {
             Style::DeepField => Some(crate::deep_field::BARS),
             Style::Mistlight | Style::Haar => Some(crate::mistlight::BARS),
+            Style::Fogline => Some(crate::fogline::BARS),
             _ => None,
         }
     }
@@ -505,6 +526,8 @@ impl Style {
             Style::Mistlight => (40.0, 8),
             // (Haar's eight bars a chord, about 44 s)
             Style::Haar => (43.6, 8),
+            // (Fogline's eight bars a chord, about 42 s)
+            Style::Fogline => (41.7, 8),
             // (Sunreel's a chord a bar)
             Style::Sunreel => (2.8, 1),
         }
@@ -540,6 +563,10 @@ pub struct Recipe {
     /// one style.
     #[serde(skip_serializing_if = "no_mashup")]
     pub with: [Option<Style>; 2],
+    /// Fogline's controls (D70): its dials, sections, contrast and arc. The other styles
+    /// leave them be.
+    #[serde(default, skip_serializing_if = "crate::fogline::Controls::is_base")]
+    pub controls: crate::fogline::Controls,
 }
 
 fn no_mashup(with: &[Option<Style>; 2]) -> bool {
@@ -561,6 +588,7 @@ impl Default for Recipe {
             square: false,
             written_at: 0.0,
             with: [None; 2],
+            controls: crate::fogline::Controls::default(),
         }
     }
 }
@@ -578,6 +606,7 @@ impl Recipe {
             square: false,
             written_at: 0.0,
             with: [None; 2],
+            controls: crate::fogline::Controls::default(),
         }
     }
 
@@ -740,6 +769,7 @@ fn chords(r: &Recipe, p: &Project, chord_ticks: u32, end: u32) -> Vec<Chord> {
         | Style::DeepField
         | Style::Mistlight
         | Style::Haar
+        | Style::Fogline
         | Style::Sunreel => *rng.pick(&ROMANTIC),
     };
     // (Noir's sits a little low, under a voice)
@@ -827,6 +857,7 @@ fn chords(r: &Recipe, p: &Project, chord_ticks: u32, end: u32) -> Vec<Chord> {
             | Style::DeepField
             | Style::Mistlight
             | Style::Haar
+            | Style::Fogline
             | Style::Sunreel => {
                 vec![a, b, c]
             }
@@ -972,6 +1003,9 @@ pub fn default_plan_for(r: &Recipe, bpm: f64, meter: (u32, u32), bars: u32) -> V
     if style == Style::Mistlight || style == Style::Haar {
         return crate::mistlight::plan(bars);
     }
+    if style == Style::Fogline {
+        return crate::fogline::plan(bars, &r.controls);
+    }
     if style == Style::Sunreel {
         return crate::sunreel::plan(bars);
     }
@@ -1015,6 +1049,10 @@ pub fn random_plan(r: &Recipe, bpm: f64, meter: (u32, u32), bars: u32) -> Vec<(P
     let bars = p.length_bars;
     let cb = chord_bars(r.style, p.bar_secs(), bars, r).max(1);
     let units = (bars / cb).max(1);
+    // (Fogline's sections are its controls')
+    if r.style == Style::Fogline {
+        return crate::fogline::plan(bars, &r.controls);
+    }
     let mut rng = Rng::stream(r.seed, "form");
     if units < 3 {
         return default_plan_for(r, bpm, meter, bars);
@@ -1079,6 +1117,7 @@ pub fn random_plan(r: &Recipe, bpm: f64, meter: (u32, u32), bars: u32) -> Vec<(P
                     | Style::DeepField
                     | Style::Mistlight
                     | Style::Haar
+                    | Style::Fogline
                     | Style::Sunreel
                     | Style::Vigil
             ) {
@@ -1244,6 +1283,10 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
             ["Grey", "Soft", "Dawn", "Still", "Pale", "Low", "Quiet", "Silver", "Morning", "Hushed"],
             ["Mist", "Fog", "Haar", "Shore", "Field", "Veil", "Hollow", "Breath", "Lowland", "Light"],
         ),
+        Style::Fogline => (
+            ["Grey", "Wet", "Low", "Still", "Pale", "Soft", "Slow", "Silver", "Far", "Hushed"],
+            ["Fog", "Moor", "Fell", "Valley", "Mere", "Ridge", "Horizon", "Field", "Weather", "Ground"],
+        ),
         Style::Haar => (
             ["Grey", "Cold", "Dawn", "Still", "Far", "Low", "Slow", "Silver", "Salt", "Hushed"],
             ["Haar", "Sea Fog", "Shore", "Harbour", "Tide", "Headland", "Fret", "Estuary", "Lighthouse", "Water"],
@@ -1312,6 +1355,7 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
             | Style::Sunreel
             | Style::Mistlight
             | Style::Haar
+            | Style::Fogline
     ) {
         let r = &Recipe { mode: style.mode().unwrap_or(r.mode), ..*r };
         match style {
@@ -1321,6 +1365,7 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
             Style::DeepField => crate::deep_field::write(&mut p, r, &secs, density),
             Style::Mistlight => crate::mistlight::write(&mut p, r, &secs, density),
             Style::Haar => crate::mistlight::write_haar(&mut p, r, &secs, density),
+            Style::Fogline => crate::fogline::write(&mut p, r, &secs, density),
             Style::Sunreel => crate::sunreel::write(&mut p, r, &secs, density),
             _ => crate::tarn::write(&mut p, r, &secs, density),
         }
@@ -1402,6 +1447,7 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         | Style::DeepField
         | Style::Mistlight
         | Style::Haar
+        | Style::Fogline
         | Style::Sunreel => [1.0, 0.0, 0.0],
     };
     fx.space = [Space::Noir, Space::Cathedral, Space::BlackHole][snd.weighted(&halls)];
@@ -1447,6 +1493,7 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         | Style::DeepField
         | Style::Mistlight
         | Style::Haar
+        | Style::Fogline
         | Style::Sunreel => (-4.0, -3.0, 0.0, 0.0),
     };
     let t_brass = add(Role::Brass, brass, Strip { reverb: 0.5, ensemble: true, gain_db: -3.0, ..s });
@@ -1857,6 +1904,7 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         | Style::DeepField
         | Style::Mistlight
         | Style::Haar
+        | Style::Fogline
         | Style::Sunreel => {}
     }
     for c in chords.iter().filter(|c| style == Style::Nocturne && matches!(part_at(c.start), Part::Swell | Part::NightShift)) {
@@ -1982,6 +2030,7 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         | Style::DeepField
         | Style::Mistlight
         | Style::Haar
+        | Style::Fogline
         | Style::Sunreel => {
             vec![&[4.0], &[6.0, 2.0]]
         }
@@ -2417,6 +2466,7 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         | Style::DeepField
         | Style::Mistlight
         | Style::Haar
+        | Style::Fogline
         | Style::Sunreel => {}
     }
     if style == Style::Noir {
@@ -2480,6 +2530,7 @@ pub fn compose_plan(r: &Recipe, bpm: f64, meter: (u32, u32), plan: &[(Part, u32)
         | Style::DeepField
         | Style::Mistlight
         | Style::Haar
+        | Style::Fogline
         | Style::Sunreel => {}
     }
     if style == Style::Nocturne && density > 0.2 {
@@ -4272,6 +4323,7 @@ mod tests {
                     square: false,
                     written_at: 0.0,
                     with: [None; 2],
+                    controls: Default::default(),
                 },
                 48.0,
                 (4, 4),
@@ -4304,6 +4356,7 @@ mod tests {
                     | Style::DeepField
                     | Style::Mistlight
                     | Style::Haar
+                    | Style::Fogline
                     | Style::Sunreel
             )
         }) {

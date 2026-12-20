@@ -210,6 +210,32 @@ struct Job {
     handle: Option<JoinHandle<Result<String, String>>>,
     progress: Arc<AtomicU32>,
     cancel: Arc<AtomicBool>,
+    /// When it started, and the estimate of its whole length so far (seconds), smoothed.
+    started: std::time::Instant,
+    total: Option<f64>,
+}
+
+impl Job {
+    /// Its time so far and, once it has gone far enough to tell, about how long is left:
+    /// the time so far stretched to the whole by the progress, smoothed so it settles.
+    fn timing(&mut self) -> (f64, Option<f64>) {
+        let elapsed = self.started.elapsed().as_secs_f64();
+        let f = self.progress.load(Ordering::Relaxed) as f64 / 1000.0;
+        if f >= 0.02 && elapsed >= 1.5 {
+            let guess = elapsed / f;
+            self.total = Some(match self.total {
+                Some(t) => t + (guess - t) * 0.05,
+                None => guess,
+            });
+        }
+        (elapsed, self.total.map(|t| (t - elapsed).max(0.0)))
+    }
+}
+
+/// Minutes and seconds (hours too, past an hour).
+fn clock(secs: f64) -> String {
+    let s = secs.max(0.0).round() as u64;
+    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
 
 pub struct App {
@@ -473,6 +499,7 @@ impl App {
                 ("mistlight", dd_seq::compose::Style::Mistlight),
                 ("haar", dd_seq::compose::Style::Haar),
                 ("sunreel", dd_seq::compose::Style::Sunreel),
+                ("fogline", dd_seq::compose::Style::Fogline),
             ] {
                 if snap.wants(w)
                     && let Some(r) = &mut app.doc.project.recipe
@@ -483,6 +510,11 @@ impl App {
                     app.doc.project.meter = style.meter_from(app.doc.project.meter);
                     if let Some(bars) = style.bars() {
                         app.doc.project.length_bars = bars;
+                    }
+                    // (a few of Fogline's controls set, to show them)
+                    if style == dd_seq::compose::Style::Fogline {
+                        r.controls = dd_seq::fogline::Controls::parse("depth=8,density=7,organic=6,sections=6,contrast=6,arc=dawn")
+                            .unwrap_or_default();
                     }
                 }
             }
@@ -876,7 +908,10 @@ impl App {
         // (the recipe may already name the new style: the caller knows)
         if same_style {
             dd_seq::shape::keep_dials(&mut p, old);
-            dd_seq::ambience::keep(&mut p, old);
+            // (but Fogline's dials turned choose its beds: the hiss, crackle and drizzle)
+            if old.recipe.is_none_or(|o| o.controls.same_sound(&recipe.controls)) {
+                dd_seq::ambience::keep(&mut p, old);
+            }
         }
         dd_seq::compose::keep_added(&mut p, old, keep);
         // the same sections keep the names they were given
@@ -948,7 +983,9 @@ impl App {
         let style = self.doc.project.recipe.map(|r| r.style).unwrap_or_default();
         // (a mashup stays one: the same styles, new notes for each)
         let with = self.doc.project.recipe.map(|r| r.with).unwrap_or_default();
-        let mut r = Recipe { style, with, ..Recipe::random(entropy()) };
+        // (Fogline's controls are the foundation: new notes keep them)
+        let controls = self.doc.project.recipe.map(|r| r.controls).unwrap_or_default();
+        let mut r = Recipe { style, with, controls, ..Recipe::random(entropy()) };
         style.settle(&mut r);
         let p = &self.doc.project;
         let plan = new_sections.then(|| dd_seq::compose::random_plan(&r, p.bpm, p.meter, p.length_bars.max(2)));
@@ -1105,10 +1142,23 @@ impl App {
                 // a new style chooses its chord length from the tempo again
                 let r = if !same_style { Recipe { written_at: 0.0, ..r } } else { r };
                 // a new seed brings new sounds, unless they're kept; a new style always
-                // brings its own (another style's instruments don't suit it)
-                let keep = same_style && (r.seed == old.seed || self.settings.keep_sounds);
-                self.recompose(r, keep, same_style);
-                self.status = format!("\u{201c}{}\u{201d}: {}, seed {}", self.doc.project.title, r.key_label(), r.seed);
+                // brings its own (another style's instruments don't suit it); Fogline's
+                // dials turned bring the sounds and mix they ask for (D70)
+                let dials_turned = !r.controls.same_sound(&old.controls);
+                let keep = same_style && (r.seed == old.seed || self.settings.keep_sounds) && !dials_turned;
+                // (Fogline leading, chosen or its sections asked for: its own arrangement,
+                // written afresh at this length; its sections are one of its controls)
+                let fog_sections = r.style == dd_seq::compose::Style::Fogline
+                    && (old.style != r.style || r.controls.sections() != old.controls.sections());
+                let plan = fog_sections.then(|| {
+                    dd_seq::compose::default_plan_for(&r, self.doc.project.bpm, self.doc.project.meter, self.doc.project.length_bars.max(2))
+                });
+                self.recompose_to(r, keep, same_style, plan);
+                self.status = if same_style && r.controls != old.controls {
+                    format!("Fogline: {}", r.controls.describe())
+                } else {
+                    format!("\u{201c}{}\u{201d}: {}, seed {}", self.doc.project.title, r.key_label(), r.seed)
+                };
             }
             (_, Some(r)) if before.untouched => {
                 // at a new tempo the piece keeps its notes in the bar, so every part slows
@@ -1260,6 +1310,19 @@ impl App {
         };
     }
 
+    /// The gallery's image changes as a cue list, only when asked for (D71).
+    pub(crate) fn save_cues(&mut self) {
+        let d = rfd::AsyncFileDialog::new().add_filter("CSV", &["csv"]).set_file_name(format!("{}-cues.csv", self.version_name()));
+        self.ask(Want::SaveCues, Kind::Save, d);
+    }
+
+    pub(crate) fn save_cues_to(&mut self, path: PathBuf) {
+        self.status = match dd_gallery::export::save_cues(&self.doc, &path) {
+            Ok(()) => format!("Saved {}", path.display()),
+            Err(e) => format!("Couldn't save the cue list: {e}"),
+        };
+    }
+
     pub(crate) fn export_wav(&mut self) {
         let d = rfd::AsyncFileDialog::new().add_filter("WAV", &["wav"]).set_file_name(format!("{}.wav", self.version_name()));
         self.ask(Want::ExportWav, Kind::Save, d);
@@ -1294,7 +1357,7 @@ impl App {
     }
 
     /// Export the gallery for a video editor: the soundtrack, the timeline of photos,
-    /// the markers and cues, and the piece as a .kibble, in a folder chosen.
+    /// the markers, and the piece as a .kibble, in a folder chosen.
     pub(crate) fn export_editor(&mut self, editor: Editor) {
         let title = format!("Choose a folder for the {} export", editor.label());
         self.ask(Want::Editor(editor), Kind::Folder, rfd::AsyncFileDialog::new().set_title(title));
@@ -1312,7 +1375,7 @@ impl App {
                 (Some(t), Editor::Resolve) => {
                     format!("Exported {} with the soundtrack and {kibble} — in Resolve: File › Import › Timeline", t.display())
                 }
-                (None, _) => format!("Exported the soundtrack and cues to {} (choose a photo folder for a timeline)", dir.display()),
+                (None, _) => format!("Exported the soundtrack and {kibble} to {} (choose a photo folder for a timeline)", dir.display()),
             })
         });
     }
@@ -1360,15 +1423,13 @@ impl App {
                 n => format!(" ({n} photos couldn't be read and show as black)"),
             };
             Ok(format!(
-                "Exported {}: {}×{}, {} fps, {} frames ({}){unread}; with {}, {} and {}",
+                "Exported {}: {}×{}, {} fps, {} frames ({}){unread}; with {}",
                 path.display(),
                 made.dims.0,
                 made.dims.1,
                 made.fps,
                 made.frames,
                 dd_gallery::slideshow::timecode(made.secs),
-                made.midi.file_name().unwrap_or_default().to_string_lossy(),
-                made.cues.file_name().unwrap_or_default().to_string_lossy(),
                 kibble.file_name().unwrap_or_default().to_string_lossy()
             ))
         });
@@ -1405,16 +1466,18 @@ impl App {
         let cancel = Arc::new(AtomicBool::new(false));
         let (p2, c2) = (progress.clone(), cancel.clone());
         let handle = std::thread::spawn(move || f(&p2, &c2));
-        self.job = Some(Job { label: label.into(), handle: Some(handle), progress, cancel });
+        self.job =
+            Some(Job { label: label.into(), handle: Some(handle), progress, cancel, started: std::time::Instant::now(), total: None });
     }
 
     fn poll_job(&mut self) {
         let Some(job) = &mut self.job else { return };
         if job.handle.as_ref().is_some_and(|h| h.is_finished()) {
             let r = job.handle.take().map(|h| h.join().unwrap_or(Err("the export stopped unexpectedly".into())));
+            let took = clock(job.started.elapsed().as_secs_f64());
             self.status = match r {
-                Some(Ok(s)) => s,
-                Some(Err(e)) => format!("Export failed: {e}"),
+                Some(Ok(s)) => format!("{s} (took {took})"),
+                Some(Err(e)) => format!("Export failed after {took}: {e}"),
                 None => String::new(),
             };
             self.job = None;
@@ -1516,6 +1579,7 @@ impl App {
                 Action::Save => self.save(false),
                 Action::SaveAs => self.save(true),
                 Action::ExportMidi => self.save_midi(),
+                Action::ExportCues => self.save_cues(),
                 Action::ExportWav => self.export_wav(),
                 Action::ExportStems => self.export_stems(),
                 Action::ExportFinalCut => self.export_editor(Editor::FinalCut),
@@ -1614,6 +1678,14 @@ impl App {
                     ui.close();
                     self.save_midi();
                 }
+                if ui
+                    .button("Cue list (CSV)…")
+                    .on_hover_text("The gallery's image changes as a spreadsheet of times: saved only when asked for")
+                    .clicked()
+                {
+                    ui.close();
+                    self.save_cues();
+                }
                 if ui.button("Soundtrack (WAV)…").on_hover_text("The mix, 24-bit 48 kHz, with its reverb tail").clicked() {
                     ui.close();
                     self.export_wav();
@@ -1686,12 +1758,21 @@ impl App {
                         }
                     }
                 });
-                if let Some(job) = &self.job {
+                if let Some(job) = &mut self.job {
                     if ui.button("Cancel").clicked() {
                         job.cancel.store(true, Ordering::Relaxed);
                     }
                     let f = job.progress.load(Ordering::Relaxed) as f32 / 1000.0;
-                    ui.add(egui::ProgressBar::new(f).desired_width(160.0).text(job.label.clone()));
+                    // the time so far and an estimate of what's left (rough: the progress so far, stretched)
+                    let (elapsed, left) = job.timing();
+                    let timing = match left {
+                        Some(l) => format!("{} so far · about {} left", clock(elapsed), clock(l)),
+                        None => format!("{} so far · estimating…", clock(elapsed)),
+                    };
+                    ui.label(egui::RichText::new(timing).font(t.font(11.0)).color(t.text_dim)).on_hover_text(
+                        "The time the export has taken so far, and roughly how long it has left (worked out from how far it has got, so it settles as it goes)",
+                    );
+                    ui.add(egui::ProgressBar::new(f).desired_width(180.0).text(job.label.clone()));
                 } else if !self.status.is_empty() {
                     ui.add(egui::Label::new(egui::RichText::new(&self.status).color(t.text_dim).font(t.font(11.5))).truncate());
                 }

@@ -22,6 +22,7 @@ pub(crate) enum Want {
     MergeMidi,
     Save,
     SaveMidi,
+    SaveCues,
     ExportWav,
     Stems,
     /// A gallery for this video editor.
@@ -85,6 +86,7 @@ impl App {
             Want::MergeMidi => self.merge_midi_from(path),
             Want::Save => self.save_to(path.with_extension(crate::app::EXTENSION)),
             Want::SaveMidi => self.save_midi_to(path),
+            Want::SaveCues => self.save_cues_to(path),
             Want::ExportWav => self.export_wav_to(path),
             Want::Stems => self.export_stems_to(path),
             Want::Editor(e) => self.export_editor_to(e, path),

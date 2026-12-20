@@ -120,6 +120,10 @@ pub struct Fx {
     pub ensemble: f32,
     /// Worn tape over the whole mix: wow and flutter, saturation, a dulled top: 0 = off.
     pub tape: f32,
+    /// Analogue warmth over the whole mix (a valve stage's even harmonics, a low-mid lift,
+    /// a softened top), on or off, and how much.
+    pub warmth_on: bool,
+    pub warmth: f32,
 }
 
 /// The shimmer feedback's pitch.
@@ -231,6 +235,8 @@ impl Default for Fx {
             echo: Echo::default(),
             ensemble: 0.0,
             tape: 0.0,
+            warmth_on: false,
+            warmth: 0.5,
         }
     }
 }

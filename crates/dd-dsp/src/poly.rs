@@ -251,6 +251,9 @@ pub struct PolySynth {
     volume: f32,
     expression: f32,
     brightness: f32,
+    /// Pan (CC 10): -1 left to 1 right, and where the balance is now, gliding to it.
+    pan: f32,
+    pan_now: f32,
     pedal: bool,
     tuning: f32,
     out_gain: f32,
@@ -278,6 +281,8 @@ impl PolySynth {
             volume: 1.0,
             expression: 1.0,
             brightness: 0.0,
+            pan: 0.0,
+            pan_now: 0.0,
             pedal: false,
             tuning: 0.0,
             out_gain: 1.0,
@@ -529,6 +534,8 @@ impl Instrument for PolySynth {
                     }
                 }
             }
+            // pan: 64 the middle
+            10 => self.pan = ((value as f32 - 64.0) / 63.0).clamp(-1.0, 1.0),
             // brightness: ±3 octaves on the low-pass
             74 => self.brightness = (x - 0.5) * 6.0,
             120 => self.reset(),
@@ -563,6 +570,8 @@ impl Instrument for PolySynth {
         self.pressure_smooth = 0.0;
         self.pedal = false;
         self.brightness = 0.0;
+        self.pan = 0.0;
+        self.pan_now = 0.0;
         self.volume = 1.0;
         self.expression = 1.0;
     }
@@ -594,6 +603,19 @@ impl Instrument for PolySynth {
             self.until_ctrl -= run;
             self.render_run(&mut left[i..i + run], &mut right[i..i + run]);
             i += run;
+        }
+        // the balance, gliding (over about a tenth of a second) to the pan asked for; the
+        // middle leaves both sides as they are
+        if self.pan != 0.0 || self.pan_now != 0.0 {
+            let k = 1.0 - (-1.0 / (0.1 * self.sr)).exp();
+            for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+                self.pan_now += (self.pan - self.pan_now) * k;
+                *l *= (1.0 - self.pan_now).min(1.0);
+                *r *= (1.0 + self.pan_now).min(1.0);
+            }
+            if self.pan == 0.0 && self.pan_now.abs() < 1e-4 {
+                self.pan_now = 0.0;
+            }
         }
     }
 }

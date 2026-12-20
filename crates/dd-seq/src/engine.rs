@@ -12,7 +12,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use dd_dsp::Instrument;
-use dd_dsp::effects::{Compressor, CutFilter, EchoFx, Ensemble, Tape, soft_clip};
+use dd_dsp::effects::{Compressor, CutFilter, EchoFx, Ensemble, Tape, Warmth, soft_clip};
 use dd_dsp::fx::Fx;
 use dd_dsp::patch::Patch;
 use dd_dsp::reverb::Reverb;
@@ -271,6 +271,7 @@ pub struct Engine {
     echo: EchoFx,
     ensemble: Ensemble,
     tape: Tape,
+    warmth: Warmth,
     /// Each Pachinko unit's balls as they fall.
     balls: [Balls; UNITS],
     duck_env: f32,
@@ -313,6 +314,7 @@ impl Engine {
             echo: EchoFx::new(sr),
             ensemble: Ensemble::new(sr),
             tape: Tape::new(sr),
+            warmth: Warmth::new(sr),
             balls: [Balls::new(&Pachinko::default()); UNITS],
             duck_env: 0.0,
             buf: Default::default(),
@@ -416,6 +418,7 @@ impl Engine {
                 self.echo.clear();
                 self.ensemble.clear();
                 self.tape.clear();
+                self.warmth.clear();
             }
             Cmd::Volume(v) => self.volume = v,
         }
@@ -427,6 +430,7 @@ impl Engine {
             self.echo.set(&m.fx.echo, m.bpm);
             self.ensemble.target = m.fx.ensemble.clamp(0.0, 1.0);
             self.tape.target = m.fx.tape.clamp(0.0, 1.0);
+            self.warmth.target = if m.fx.warmth_on { m.fx.warmth.clamp(0.0, 1.0) } else { 0.0 };
         } else if m.bpm != self.mix.bpm {
             self.echo.set_tempo(m.bpm);
         }
@@ -682,6 +686,7 @@ impl Engine {
         let (att, rel) = ((-1.0 / (0.01 * self.sr)).exp(), (-1.0 / (0.4 * self.sr)).exp());
         let (mut pl, mut pr) = (0.0f32, 0.0f32);
         let tape_on = self.tape.active();
+        let warm_on = self.warmth.active();
         for k in 0..n {
             let (el, er) = self.echo.process(echo_l[k], echo_r[k]);
             let to_rev = self.echo.to_reverb;
@@ -694,6 +699,9 @@ impl Engine {
             let (mut ml, mut mr) = (left[k] + wl * d + el, right[k] + wr * d + er);
             if tape_on {
                 (ml, mr) = self.tape.process(ml, mr);
+            }
+            if warm_on {
+                (ml, mr) = self.warmth.process(ml, mr);
             }
             left[k] = soft_clip(ml * g);
             right[k] = soft_clip(mr * g);

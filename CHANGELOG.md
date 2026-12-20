@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.17.0 — 2026-12-20
+
+The first Windows build since 0.16.0, so on Windows it also brings 0.16.1 to 0.16.3:
+Variety and Remix, sections that keep their held notes, and Reorder images in two rows.
+
+- **Fogline**, a new kind of score in a new Foundation group: not a finished piece but a
+  base to build on. A calm, wet, foggy ambient drone for black-and-white landscapes,
+  shaped by its own **Fogline controls** in the Score tab:
+  - **Low end**: Depth, Warmth, Drift. **Pads**: Density, Bright, Tension. **Space &
+    weather**: Space, Wetness, Width. **Texture**: Grain, Organic. Each 0 to 10, 0
+    leaving it at the base sound; layers join as the dials call for them (a sub, more
+    pads, a wall of harmonics, airy shimmer, bowed strings, organ and choir, tape hiss,
+    crackle, a quiet drizzle).
+  - **Evolution**: 1 to 8 sections, the contrast between them, and an arc (slow bloom,
+    steady tide, descent, dawn lift, breathing). No dial moves more than two levels
+    between neighbouring sections, the key holds, and every change glides.
+  - Turning a dial writes the piece again on letting go, keeping its key, chords and the
+    tracks' own dials, so the usual tools build on top. `--controls` sets them from the
+    command line.
+- The synthesiser takes pan (MIDI CC 10).
+- **Ambience apart from the tracks**: with beds of ambience, the roll gives each its own
+  volume row under the notes (which move up to make room). Drag to set a bed's volume
+  bar by bar through the piece; click its name, there or in the Ambience list, to pick
+  it.
+- **Signal flow** in the Sound tab: a live drawing of the synth's wiring, each layer's
+  oscillators, drive, filters and amp into the mix, and the LFO, envelopes, velocity,
+  touch and key tracking with a line to whatever each is turned up on. Blocks light when
+  in use and share their colour with their group of dials; hover one for its dials.
+- **An export timer**: the time so far and about how long is left while an export runs,
+  and how long it took when it's done.
+- **Warmth**, a new effect over the whole piece (Effects tab, by Tape): analogue warmth,
+  a valve stage's soft even-harmonic saturation, a low-mid lift and a softened top, at
+  about the same loudness. Off unless you switch it on.
+- **Only the `.kibble` is saved automatically.** Video and editor exports no longer
+  leave a MIDI file and cue list beside them; the `.kibble` holds everything. Save a
+  MIDI file or the new **Cue list (CSV)** from the Export menu when you want one.
+- A `.kibble` keeps every setting of a synth patch (checked by a new test).
+
 ## 0.16.3 — 2026-12-18
 
 - **Reorder images** has two rows: the timeline above and the photos left out below. Drag

@@ -218,7 +218,7 @@ impl About {
             ),
             (
                 "Export",
-                "WAV at 48 kHz/24-bit (the mix or a stem per track), standard MIDI files that reopen exactly, and a gallery export for Final Cut Pro or DaVinci Resolve: the soundtrack, an FCPXML timeline of your photos cut to the music, markers and a cue list.",
+                "WAV at 48 kHz/24-bit (the mix or a stem per track), standard MIDI files that reopen exactly, and a gallery export for Final Cut Pro or DaVinci Resolve: the soundtrack, an FCPXML timeline of your photos cut to the music and its markers, with the piece as a .kibble.",
             ),
         ] {
             ui.horizontal_wrapped(|ui| {

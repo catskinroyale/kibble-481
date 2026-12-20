@@ -109,6 +109,9 @@ pub struct RollState {
     menu_bar: u32,
     /// The bar and value last set while drawing volumes, to fill the bars between.
     lane_last: Option<(u32, f32)>,
+    /// The bed of ambience whose volume row is picked (a track index), from its row
+    /// or the Ambience list.
+    pub bed: Option<usize>,
     /// A tick to bring into view on the next frame (a section skipped to).
     pub reveal: Option<f64>,
     /// A zoom the buttons asked for: 0 out, 1 in, 2 the whole piece.
@@ -132,6 +135,7 @@ impl Default for RollState {
             pending_fit: true,
             menu_bar: 0,
             lane_last: None,
+            bed: None,
             reveal: None,
             zoom: None,
         }
@@ -422,7 +426,16 @@ impl App {
         let ruler = Rect::from_min_max(pos2(full.left(), tools.bottom()), pos2(full.right(), tools.bottom() + RULER_H));
         let arr = Rect::from_min_max(pos2(full.left(), ruler.bottom()), pos2(full.right(), ruler.bottom() + arr_h));
         let lane = Rect::from_min_max(pos2(full.left(), full.bottom() - LANE_H), full.max);
-        let roll = Rect::from_min_max(pos2(full.left(), arr.bottom() + 1.0), pos2(full.right(), lane.top() - 1.0));
+        // the beds of ambience, a volume row each, between the notes and the lane, so the
+        // notes move up to make room (the music's tracks above, the ambience apart below)
+        let beds = dd_seq::ambience::beds(&self.doc.project);
+        if self.roll.bed.is_some_and(|b| !beds.contains(&b)) {
+            self.roll.bed = None;
+        }
+        let bed_h = bed_row_h(beds.len());
+        let amb_h = if beds.is_empty() { 0.0 } else { bed_h * beds.len() as f32 + bed_h + AMB_HEAD_H };
+        let amb = Rect::from_min_max(pos2(full.left(), lane.top() - amb_h), pos2(full.right(), lane.top()));
+        let roll = Rect::from_min_max(pos2(full.left(), arr.bottom() + 1.0), pos2(full.right(), amb.top() - 1.0));
         let grid_left = full.left() + GUTTER;
 
         let p = &self.doc.project;
@@ -505,6 +518,9 @@ impl App {
         self.ruler_ui(ui, ruler, tools, v, &t);
         self.arrangement_ui(ui, arr, row_h, v, &t);
         self.notes_ui(ui, roll, v, &t);
+        if !beds.is_empty() {
+            self.ambience_lanes_ui(ui, amb, &beds, bed_h, v, &t);
+        }
         self.lane_ui(ui, lane, v, &t);
         self.do_zoom(grid_left, full.right());
 
@@ -1568,30 +1584,11 @@ impl App {
                 }
                 painter.hline(last.0..=grid.right(), last.1, Stroke::new(1.5, col));
             }
-            Lane::Volume => {
-                // the fader's level, then the volume ramping from bar to bar, filled below
-                painter.hline(grid.x_range(), y_of(LEVEL_UNITY as f32), Stroke::new(1.0, t.track));
-                let first = (v.tick(grid.left()).max(0.0) / bar_t as f64).floor() as u32;
-                let last = ((v.tick(grid.right()) / bar_t as f64).ceil() as u32).min(bars);
-                for b in first..last {
-                    let (x0, x1) = (v.x((b * bar_t) as f64), v.x(((b + 1) * bar_t) as f64));
-                    let (y0, y1) = (y_of(level_at(&tr.levels, b as f64)), y_of(level_at(&tr.levels, (b + 1) as f64)));
-                    let fill = col.gamma_multiply(0.18);
-                    painter.add(egui::Shape::convex_polygon(
-                        vec![pos2(x0, y0), pos2(x1, y1), pos2(x1, grid.bottom()), pos2(x0, grid.bottom())],
-                        fill,
-                        Stroke::NONE,
-                    ));
-                    painter.line_segment([pos2(x0, y0), pos2(x1, y1)], Stroke::new(1.5, col));
-                }
-                for l in tr.levels.iter().filter(|l| l.bar >= first && l.bar < last) {
-                    painter.circle_filled(pos2(v.x((l.bar * bar_t) as f64), y_of(l.value as f32)), 3.0, col);
-                }
-            }
+            Lane::Volume => draw_levels(&painter, grid, &tr.levels, v, bar_t, bars, col, t),
         }
         let resp = ui.interact(grid, ui.scope_id().with("lane"), Sense::click_and_drag());
         if lane == Lane::Volume {
-            self.volume_lane(&resp, grid, v, val_of, bar_t, bars);
+            self.volume_lane(self.sel, &resp, grid, v, val_of, bar_t, bars);
             return;
         }
         if (resp.dragged() || resp.clicked())
@@ -1635,9 +1632,19 @@ impl App {
 
     /// Drawing the selected track's volume: click or drag to set bars (dragging across
     /// bars sets each one it passes), right-click a bar to let it follow its neighbours.
-    fn volume_lane(&mut self, resp: &egui::Response, grid: Rect, v: View, val_of: impl Fn(f32) -> f32, bar_t: u32, bars: u32) {
+    #[allow(clippy::too_many_arguments)]
+    fn volume_lane(
+        &mut self,
+        track: usize,
+        resp: &egui::Response,
+        grid: Rect,
+        v: View,
+        val_of: impl Fn(f32) -> f32,
+        bar_t: u32,
+        bars: u32,
+    ) {
         let bar_at = |x: f32| ((v.tick(x).max(0.0) / bar_t as f64).floor() as u32).min(bars.saturating_sub(1));
-        let Some(tr) = self.doc.project.tracks.get_mut(self.sel) else { return };
+        let Some(tr) = self.doc.project.tracks.get_mut(track) else { return };
         if (resp.dragged() || resp.clicked())
             && let Some(pp) = resp.interact_pointer_pos()
         {
@@ -1682,6 +1689,111 @@ impl App {
         }
     }
 }
+
+impl App {
+    /// The beds of ambience, a volume row each under a heading: each bed's level bar by
+    /// bar through the piece, drawn like the Volume lane (D71). Clicking a row's name picks
+    /// that bed; dragging in it sets its bars.
+    fn ambience_lanes_ui(&mut self, ui: &mut egui::Ui, rect: Rect, beds: &[usize], row_h: f32, v: View, t: &Tokens) {
+        let painter = ui.painter().with_clip_rect(rect);
+        painter.rect_filled(rect, 0.0, t.chrome);
+        painter.hline(rect.x_range(), rect.top(), Stroke::new(1.0, t.divider));
+        let head = Rect::from_min_size(rect.min, vec2(rect.width(), AMB_HEAD_H));
+        painter.text(pos2(head.left() + 6.0, head.center().y), Align2::LEFT_CENTER, "Ambience", t.semibold(10.5), t.text_label);
+        painter.text(
+            pos2(v.left + 6.0, head.center().y),
+            Align2::LEFT_CENTER,
+            "each bed's volume through the piece: drag to set it bar by bar, right-click a bar to free it",
+            t.font(10.0),
+            t.text_dim,
+        );
+        let bar_t = self.doc.project.bar_ticks();
+        let bars = self.doc.project.bars();
+        let mut y = head.bottom();
+        for &i in beds {
+            let picked = self.roll.bed == Some(i);
+            let h = if picked { row_h * 2.0 } else { row_h };
+            let row = Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), h));
+            y += h;
+            if row.top() >= rect.bottom() {
+                break;
+            }
+            let Some(tr) = self.doc.project.tracks.get(i) else { continue };
+            let col = rgb(tr.color);
+            let name = match tr.notes.first().and_then(|n| dd_dsp::rain::RainKind::of_key(n.key)) {
+                Some(k) => k.short().to_string(),
+                None => tr.name.clone(),
+            };
+            painter.rect_filled(row, 0.0, if picked { t.inset } else { t.chrome });
+            painter.hline(row.x_range(), row.top(), Stroke::new(1.0, t.divider.gamma_multiply(0.6)));
+            self.grid_lines(&painter, Rect::from_min_max(pos2(v.left, row.top()), row.max), v, t, false);
+            let gutter = Rect::from_min_max(row.min, pos2(v.left, row.bottom()));
+            painter.rect_filled(Rect::from_min_size(gutter.min, vec2(3.0, gutter.height())), 0.0, col);
+            let muted = tr.strip.mute;
+            painter.with_clip_rect(gutter.shrink2(vec2(2.0, 0.0))).text(
+                pos2(gutter.left() + 8.0, gutter.center().y),
+                Align2::LEFT_CENTER,
+                &name,
+                if picked { t.semibold(10.5) } else { t.font(10.5) },
+                if muted { t.text_dim } else { t.text },
+            );
+            let grid = Rect::from_min_max(pos2(v.left, row.top() + 3.0), pos2(row.right(), row.bottom() - 3.0));
+            draw_levels(&painter, grid, &tr.levels, v, bar_t, bars, col.gamma_multiply(if muted { 0.4 } else { 1.0 }), t);
+            let g = ui.interact(gutter, ui.scope_id().with(("bed-name", i)), Sense::click()).on_hover_text(format!(
+                "{name}: click to pick it (its row grows); its fader and mute are in the Ambience list on the left"
+            ));
+            if g.clicked() {
+                self.roll.bed = if picked { None } else { Some(i) };
+            }
+            let resp = ui.interact(grid, ui.scope_id().with(("bed-lane", i)), Sense::click_and_drag());
+            if resp.drag_started() || resp.clicked() {
+                self.roll.bed = Some(i);
+            }
+            let val_of = |y: f32| ((grid.bottom() - y) / grid.height() * 127.0).clamp(0.0, 127.0);
+            self.volume_lane(i, &resp, grid, v, val_of, bar_t, bars);
+        }
+    }
+}
+
+/// A track's bar levels as the volume lane draws them: the fader's level, then the
+/// volume ramping from bar to bar, filled below, a dot at each bar set.
+#[allow(clippy::too_many_arguments)]
+fn draw_levels(
+    painter: &egui::Painter,
+    grid: Rect,
+    levels: &[dd_seq::project::Level],
+    v: View,
+    bar_t: u32,
+    bars: u32,
+    col: Color32,
+    t: &Tokens,
+) {
+    let y_of = |val: f32| grid.bottom() - val / 127.0 * grid.height();
+    painter.hline(grid.x_range(), y_of(LEVEL_UNITY as f32), Stroke::new(1.0, t.track));
+    let first = (v.tick(grid.left()).max(0.0) / bar_t as f64).floor() as u32;
+    let last = ((v.tick(grid.right()) / bar_t as f64).ceil() as u32).min(bars);
+    for b in first..last {
+        let (x0, x1) = (v.x((b * bar_t) as f64), v.x(((b + 1) * bar_t) as f64));
+        let (y0, y1) = (y_of(level_at(levels, b as f64)), y_of(level_at(levels, (b + 1) as f64)));
+        painter.add(egui::Shape::convex_polygon(
+            vec![pos2(x0, y0), pos2(x1, y1), pos2(x1, grid.bottom()), pos2(x0, grid.bottom())],
+            col.gamma_multiply(0.18),
+            Stroke::NONE,
+        ));
+        painter.line_segment([pos2(x0, y0), pos2(x1, y1)], Stroke::new(1.5, col));
+    }
+    for l in levels.iter().filter(|l| l.bar >= first && l.bar < last) {
+        painter.circle_filled(pos2(v.x((l.bar * bar_t) as f64), y_of(l.value as f32)), 3.0, col);
+    }
+}
+
+/// The height of a bed's row: smaller as there are more of them, so the notes keep room.
+fn bed_row_h(beds: usize) -> f32 {
+    (96.0 / beds.max(1) as f32).clamp(16.0, 28.0)
+}
+
+/// The Ambience rows' heading.
+const AMB_HEAD_H: f32 = 16.0;
 
 fn short(l: Lane) -> String {
     match l {

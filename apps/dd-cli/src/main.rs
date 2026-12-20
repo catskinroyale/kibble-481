@@ -12,17 +12,21 @@ use dd_seq::fonts::{FontBank, soundfont_dir};
 const USAGE: &str = "kibble-481-cli: Kibble-481 from the command line
 
   kibble-481-cli demo <out.kibble>                 write the hand-written scene, Rain on Neon
-  kibble-481-cli compose <out.kibble> [--style nocturne|pursuit|blackout|momento|noir|overcity|derelict|homeward|return|chamber|orbit|nebula|vigil|cinder|filmstrip|strata|canopy|tarn|glassmere|quiet-hours|deep-field|sunreel|mistlight|haar] [--with <style>[,<style>]] [--seed <n>] [--bpm <n>] [--bars <n>] [--key <0-11>] [--remix <0-100>]
+  kibble-481-cli compose <out.kibble> [--style nocturne|pursuit|blackout|momento|noir|overcity|derelict|homeward|return|chamber|orbit|nebula|vigil|cinder|filmstrip|strata|canopy|tarn|glassmere|quiet-hours|deep-field|sunreel|mistlight|haar|fogline] [--with <style>[,<style>]] [--seed <n>] [--bpm <n>] [--bars <n>] [--key <0-11>] [--remix <0-100>] [--controls <name=value,...>]
                                                compose a new piece (a random seed if none given);
                                                --with mashes up one or two more styles under it;
-                                               --remix remixes it, slightly (1) to radically (100)
+                                               --remix remixes it, slightly (1) to radically (100);
+                                               --controls sets Fogline's: depth, warmth, drift, density,
+                                               bright, tension, space, wetness, width, grain, organic
+                                               (0 to 10, 0 the base), sections (1 to 8), contrast (0 to 10),
+                                               arc (bloom, tide, descent, dawn, breathing)
   kibble-481-cli render <in.kibble|.mid> <out.wav> [--stem <track>]
                                                render the mix (24-bit, 48 kHz), or one track
   kibble-481-cli midi <in.kibble> <out.mid>        export a standard MIDI file
   kibble-481-cli import <in.mid> <out.kibble>      turn any MIDI file into a project
   kibble-481-cli resolve <in.kibble> <out-dir> [gallery options] [--stems]
   kibble-481-cli finalcut <in.kibble> <out-dir> [gallery options] [--stems]
-                                               the soundtrack, an FCPXML timeline, cues and the .kibble;
+                                               the soundtrack, an FCPXML timeline and the .kibble;
                                                for Resolve EDL markers, for Final Cut markers in the timeline
   kibble-481-cli video <in.kibble> <out.mp4|.mov> [gallery options]
                                                the photos over the soundtrack as a 1080p (or with
@@ -162,7 +166,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
                     .filter(|s| s.offered())
                     .find(|s| s.label().replace(' ', "-").eq_ignore_ascii_case(&n.trim().replace(' ', "-")))
                     .copied()
-                    .ok_or("--style and --with take nocturne, pursuit, blackout, momento, noir, overcity, derelict, homeward, return, chamber, orbit, nebula, vigil, cinder, filmstrip, strata, canopy, tarn, glassmere, quiet-hours, deep-field, sunreel, mistlight or haar")
+                    .ok_or("--style and --with take nocturne, pursuit, blackout, momento, noir, overcity, derelict, homeward, return, chamber, orbit, nebula, vigil, cinder, filmstrip, strata, canopy, tarn, glassmere, quiet-hours, deep-field, sunreel, mistlight, haar or fogline")
             };
             if let Some(n) = flag(&args, "--style") {
                 r.style = style_named(&n)?;
@@ -178,6 +182,9 @@ fn run(args: Vec<String>) -> Result<(), String> {
             }
             if let Some(n) = flag(&args, "--key") {
                 r.root = n.parse::<u8>().map_err(|_| "--key takes 0 (C) to 11 (B)")? % 12;
+            }
+            if let Some(n) = flag(&args, "--controls") {
+                r.controls = dd_seq::fogline::Controls::parse(&n)?;
             }
             let bpm = flag(&args, "--bpm").map_or(Ok(r.style.tempo()), |n| n.parse::<f64>()).map_err(|_| "--bpm takes a number")?;
             let bars = flag(&args, "--bars")
@@ -254,7 +261,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
             if let Some(m) = &out.markers {
                 println!("{}", m.display());
             }
-            println!("{}\n{}", out.cues.display(), out.kibble.display());
+            println!("{}", out.kibble.display());
             for s in &out.stems {
                 println!("{}", s.display());
             }
@@ -276,7 +283,6 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 made.audio,
                 doc.gallery.transition.label().to_lowercase()
             );
-            println!("{}\n{}", made.midi.display(), made.cues.display());
             for u in &made.unread {
                 eprintln!("warning: couldn't read {u}; it shows as black");
             }

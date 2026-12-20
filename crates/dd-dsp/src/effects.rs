@@ -660,3 +660,113 @@ mod tape_tests {
         assert!(hi / lo < 1.05, "{lo}..{hi}");
     }
 }
+
+/// Analogue warmth over the whole mix (D71): the colour of a valve stage and a console,
+/// not tape's wow or hiss. A gentle lift around the low mids, a soft asymmetric
+/// saturation that adds mostly second (even) harmonics with a little third, a softened top,
+/// and the level matched so turning it on doesn't just make it louder. Deterministic,
+/// no allocation; the amount glides so it can be switched while playing.
+pub struct Warmth {
+    sr: f32,
+    /// The low-mid lift's one-pole low-pass state, the top's, and the DC blocker's.
+    low: [f32; 2],
+    top: [f32; 2],
+    dc_x: [f32; 2],
+    dc_y: [f32; 2],
+    /// The amount, gliding to `target`.
+    pub amount: f32,
+    pub target: f32,
+}
+
+impl Warmth {
+    pub fn new(sr: f32) -> Self {
+        Warmth { sr, low: [0.0; 2], top: [0.0; 2], dc_x: [0.0; 2], dc_y: [0.0; 2], amount: 0.0, target: 0.0 }
+    }
+
+    /// Off, and not on its way in or out.
+    pub fn active(&self) -> bool {
+        self.target > 0.0 || self.amount > 1e-4
+    }
+
+    pub fn clear(&mut self) {
+        self.low = [0.0; 2];
+        self.top = [0.0; 2];
+        self.dc_x = [0.0; 2];
+        self.dc_y = [0.0; 2];
+        self.amount = self.target;
+    }
+
+    #[inline]
+    fn side(&mut self, s: usize, x: f32, a: f32) -> f32 {
+        let k_low = 1.0 - (-std::f32::consts::TAU * 220.0 / self.sr).exp();
+        // the top rolls from about 16 kHz down to 7 kHz as the amount rises
+        let fc = 16_000.0 - 9_000.0 * a;
+        let k_top = 1.0 - (-std::f32::consts::TAU * fc / self.sr).exp();
+        // a low-mid lift of up to about 3 dB
+        self.low[s] += (x - self.low[s]) * k_low;
+        let lifted = x + self.low[s] * 0.4 * a;
+        // asymmetric saturation: tanh with a bias, so the curve bends more one way (even
+        // harmonics), driven harder as the amount rises, then the bias's offset taken away
+        // (scaled so a moderate level, 0.3, passes at unity: louder bends, quieter is clean)
+        let drive = 1.0 + 1.5 * a;
+        let bias = 0.15 * a;
+        let norm = 0.3 / (0.3 * drive).tanh();
+        let y = ((lifted * drive + bias).tanh() - bias.tanh()) * norm;
+        // the DC the asymmetry leaves, blocked (a 10 Hz high-pass)
+        let r = 1.0 - std::f32::consts::TAU * 10.0 / self.sr;
+        let out = y - self.dc_x[s] + r * self.dc_y[s];
+        self.dc_x[s] = y;
+        self.dc_y[s] = out;
+        self.top[s] += (out - self.top[s]) * k_top;
+        // matched loudness: the saturation and lift together come out about level
+        let wet = self.top[s] * (1.0 - 0.1 * a);
+        x + (wet - x) * a.min(1.0).sqrt()
+    }
+
+    #[inline]
+    pub fn process(&mut self, l: f32, r: f32) -> (f32, f32) {
+        self.amount += (self.target - self.amount) * 0.0005;
+        let a = self.amount;
+        (self.side(0, l, a), self.side(1, r, a))
+    }
+}
+
+#[cfg(test)]
+mod warmth_tests {
+    use super::Warmth;
+
+    /// A sine through it gains a second harmonic, keeps about its level, and nothing
+    /// passes through when it is off.
+    #[test]
+    fn adds_even_harmonics_at_about_the_same_level() {
+        let sr = 48_000.0;
+        let mut w = Warmth::new(sr);
+        w.target = 1.0;
+        w.clear();
+        let f = 440.0;
+        let n = 48_000;
+        let (mut h1, mut h2, mut e_in, mut e_out) = ([0.0f64; 2], [0.0f64; 2], 0.0f64, 0.0f64);
+        for i in 0..n {
+            let t = i as f32 / sr;
+            let x = 0.5 * (std::f32::consts::TAU * f * t).sin();
+            let (y, _) = w.process(x, x);
+            if i > 4800 {
+                let ph = std::f64::consts::TAU * f as f64 * t as f64;
+                h1[0] += y as f64 * ph.sin();
+                h1[1] += y as f64 * ph.cos();
+                h2[0] += y as f64 * (2.0 * ph).sin();
+                h2[1] += y as f64 * (2.0 * ph).cos();
+                e_in += (x * x) as f64;
+                e_out += (y * y) as f64;
+            }
+        }
+        let a1 = h1[0].hypot(h1[1]);
+        let a2 = h2[0].hypot(h2[1]);
+        assert!(a2 / a1 > 0.005, "second harmonic {:.4}", a2 / a1);
+        let db = 10.0 * (e_out / e_in).log10();
+        assert!(db.abs() < 2.5, "level changed by {db:.2} dB");
+        let mut off = Warmth::new(sr);
+        assert!(!off.active());
+        assert_eq!(off.process(0.3, -0.2), (0.3, -0.2));
+    }
+}

@@ -31,6 +31,7 @@ pub enum Action {
     Save,
     SaveAs,
     ExportMidi,
+    ExportCues,
     ExportWav,
     ExportStems,
     ExportFinalCut,
@@ -39,7 +40,7 @@ pub enum Action {
 }
 
 /// Every item with a fixed id, and what it asks for.
-const ITEMS: [(&str, Action); 18] = [
+const ITEMS: [(&str, Action); 19] = [
     ("about", Action::About),
     ("preferences", Action::Preferences),
     ("guide", Action::Guide),
@@ -52,6 +53,7 @@ const ITEMS: [(&str, Action); 18] = [
     ("save", Action::Save),
     ("save-as", Action::SaveAs),
     ("export-midi", Action::ExportMidi),
+    ("export-cues", Action::ExportCues),
     ("export-wav", Action::ExportWav),
     ("export-stems", Action::ExportStems),
     ("export-fcp", Action::ExportFinalCut),
@@ -111,6 +113,7 @@ impl MacMenu {
             true,
             &[
                 &item("export-midi", "MIDI File…", None),
+                &item("export-cues", "Cue List (CSV)…", None),
                 &item("export-wav", "Soundtrack (WAV)…", None),
                 &item("export-stems", "Stems (WAV per Track)…", None),
                 &PredefinedMenuItem::separator(),

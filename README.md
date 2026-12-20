@@ -91,10 +91,10 @@ the rest as before. Set the key and
 mode (minor, Dorian, Phrygian, harmonic minor), the seed (◀ ▶ to step through) and the
 density in the Score tab; the same settings always write the same piece.
 
-There are twenty-four **styles**, in six groups in the Score tab (City noir: Nocturne to
+There are twenty-five **styles**, in seven groups in the Score tab (City noir: Nocturne to
 Vigil; Orchestral: Homeward, Return, Chamber, Derelict; Electronic: Nebula, Orbit,
 Cinder, Filmstrip, Sunreel; Drone: Strata, Deep Field, Mistlight, Haar; Landscape: Canopy, Tarn; Piano & drone: Glassmere,
-Quiet Hours), each playing the same kinds of section its own way, all
+Quiet Hours; Foundation: Fogline), each playing the same kinds of section its own way, all
 with the built-in synth, kits and bundled SoundFonts (nothing extra to download):
 
 - **Nocturne** (66 bpm): the slow, rain-soaked ballad described above.
@@ -360,6 +360,12 @@ with the built-in synth, kits and bundled SoundFonts (nothing extra to download)
   than Mistlight's with its shimmer a fifth up. About -16 LUFS. Its tracks: Drone,
   Fifth, Grey Pad, Voices, Violas, Far Horn and Glass, with Tape hiss and Sea breeze as
   beds of ambience.
+- **Fogline** (46 bpm with no pulse, any key; choosing it sets 80 bars, about seven
+  minutes): not a finished score but a foundation to build on, shaped by its own
+  controls (see Fogline's controls below). A calm, wet, foggy ambient drone for
+  black-and-white landscapes: a deep, warm drone with a soft sub hum beneath it, slow
+  pads floating above like mist, soft-edged, spacious and quiet, long reverb tails and a
+  faint tape haze; no drums, no melody, nothing sharp. About -16 LUFS as it starts.
 - **Sunreel** (86 bpm, E♭ major): bright, golden and uplifting, a late-summer morning
   drive or a slow, sunlit montage; rich and layered but never crowded, hopeful and a
   little nostalgic. A chord a bar (now and then two), sevenths and ninths throughout. A
@@ -447,6 +453,50 @@ slowly), and they never drop out or get new notes. The beds of ambience and the 
 effects are left as they are. From the command line, `--remix 70` remixes a newly composed piece by
 70%.
 
+### Fogline's controls
+
+Choosing **Fogline** (the Foundation group) opens the **Fogline controls** pane under
+the Style pane. It's a starting point, not a finished score: build it up layer by layer
+with its dials, then shape it further with the tracks' own dials, Remix, sections and
+mashups. Each dial runs 0 to 10. **0 leaves it at the base sound** (its hover says where
+that sits); 1 to 10 run from its low description to its high one. The piece is written
+again as you let go of a dial, keeping the tracks' own dials (Dens, Cmplx, Vary), its
+key and its chords, so turning a dial reshapes the same piece. **Back to the base** sets
+every control to 0.
+
+- **Low end**: **Depth** (low: thin and light, the drone an octave up and no sub; high:
+  deep, slow sub swells felt more than heard), **Warmth** (low: cool, pale and glassy;
+  high: thick, woolly and amber, and a warmer drone), **Drift** (low: static; high: the
+  drone swelling every 20 to 30 seconds).
+- **Pads**: **Density** (low: a single tone; middle: two or three layered pads, the Mist
+  Pad and Haze joining; high: a dense wall of slow harmonics), **Bright** (low: dark and
+  muffled; high: a soft, airy shimmer, an airy choir joining high up), **Tension** (low:
+  open, pure fifths; middle: gentle added ninths; high: suspended, softly unresolved).
+- **Space & weather**: **Space** (low: close, a room; high: a vast cathedral with endless
+  tails), **Wetness** (low: dry, clear air; middle: a damp haze; high: rain-soaked fog
+  with a very quiet drizzle as a bed), **Width** (low: centred; high: wide and
+  surrounding, the pads panning slowly).
+- **Texture**: **Grain** (low: clean; middle: tape haze and hiss; high: granular dust and
+  a worn crackle as a bed), **Organic** (low: pure synthesis; middle: a hint of bowed
+  strings; high: bowed strings, organ and choir drones).
+- **Evolution**: **Sections** (1 to 8 connected parts; changing it writes the
+  arrangement afresh at the piece's length), **Contrast** (low: nearly the same
+  throughout; high: clear shifts in density, brightness and depth between parts), and
+  the **arc**: **Slow bloom** (builds, then thins), **Steady tide** (flat), **Descent**
+  (light to dark), **Dawn lift** (dark to light) or **Breathing** (two swells).
+
+The rules hold whatever you set: no dial moves more than two levels between
+neighbouring sections, the key and mode stay the same throughout, and every change is
+gradual, gliding from the middle of one section to the middle of the next with no
+break. A layer is only a track while a dial calls for it, so turning a dial up can add
+tracks (the Sub, Mist Pad, Haze, Harmonics, Air, Bowed, Organ, Choir; Crackle and Drizzle
+beds) and turning it down takes them away. Turning a dial brings the sounds and mix it
+asks for, so a sound you chose for one of its tracks goes back to the controls' own. New
+notes and 🎲 New piece keep the controls.
+
+From the command line, `--controls` sets them:
+`kibble-481-cli compose fog.kibble --style fogline --controls depth=8,density=3,organic=6,sections=6,contrast=7,arc=descent`.
+
 ## The instrument
 
 **The synth** is a two-layer polysynth modelled on how the Yamaha CS-80 is built (the
@@ -467,6 +517,13 @@ patch is laid out in strips like the mixer's: Layer I and Layer II side by side 
 switched on and off by the lamp by its name), then Glide, LFO and Touch; every setting is
 a small dial, straight up at its usual setting, and every choice (octave, LFO shape, mono
 legato) a neon lamp.
+
+Above the strips, **Signal flow** draws how the patch is wired, live: each layer's chain
+(oscillators, drive, high-pass, low-pass, amp) into the mix and out, and between the two
+layers the sources that move them (the LFO, the filter and amp envelopes, velocity, touch
+and key tracking), with a line from each to what it's turned up on. A block is lit while
+it does something (a high-pass at 20 Hz, or drive at nothing, is dim), and its colour is
+the colour beside its group of dials below; hover one for the dials that set it.
 
 69 factory patches, all original: eight brass, nine pads, six strings, nine leads,
 seven basses, six bells, four keys, four plucks, thirteen drones and three atmospheres. Among them are
@@ -623,6 +680,12 @@ Load any other `.sf2` from the Sound tab.
   controller (CC7, a step a beat through ramps). In the mixer, a track with bar volumes
   shows where they have it as the music plays: an orange marker on its fader and a ▸
   readout, the fader itself staying where you set it.
+- **Ambience rows** under the roll: when the piece has beds of ambience, each has its own
+  volume row between the notes and the lane, so the music's tracks sit above and the
+  ambience apart below (the notes move up to make room). A row works like the Volume lane:
+  drag to set the bed's volume bar by bar through the piece, right-click a bar to let it
+  follow again. Click a bed's name (in its row or in the Ambience list on the left) to
+  pick it; its row grows taller to draw in.
 - **Lane** under the roll: velocities, or draw the mod wheel, touch, pitch bend, brightness
   (CC74, the synth's filter) or expression.
 - **Overview** of every track above the roll, the selected track's row taller so its
@@ -690,8 +753,11 @@ compressor is saved with the piece; it isn't in an exported MIDI file.
 Shared effects (from Ambient MIDI Generator): eight reverb spaces including
 **Noir** (a vast, dark 1980s digital hall), Shimmer and Black Hole; a tempo-synced tape
 echo; a string-machine ensemble; worn **tape** over the whole mix (wow and flutter,
-saturation above a knee, a dulled top; off unless a style or you turn it up); A =
-440/432/415 Hz. The Effects tab is three small strips like
+saturation above a knee, a dulled top; off unless a style or you turn it up);
+**Warmth**, analogue warmth over the whole piece, switched on and off by its lamp in the
+Ensemble strip (a valve stage's soft saturation, mostly even harmonics, with a lift in the
+low mids and a softened top, at about the same loudness, so it adds colour rather than
+volume; not tape: no wow, no hiss; **Warm** sets how much); A = 440/432/415 Hz. The Effects tab is three small strips like
 the mixer's, Reverb, Echo and Ensemble: each choice (the reverb space, echo time, shimmer
 interval, tuning, and Freeze and Ping-pong) is a neon lamp and its name, lit when chosen;
 click one to choose it. Under them are the settings as small dials, two to a row, as on
@@ -735,8 +801,8 @@ sort together and never overwrite each other (stems and the gallery export's fil
   video editor: choose a photo folder, then **Final Cut Pro…** or **DaVinci Resolve…** and
   a folder. Either gives you the soundtrack, an `.fcpxml` timeline (Final Cut Pro XML 1.9,
   which both editors read) with every photo at its change, the transition you chose and
-  the soundtrack beneath, a cue list, and the piece itself as a `.kibble` to come back
-  to (**Stems too** adds a WAV per track). They differ only in the markers, each as its
+  the soundtrack beneath, and the piece itself as a `.kibble` to come back to, which
+  holds everything (**Stems too** adds a WAV per track). They differ only in the markers, each as its
   editor reads them best:
   - **Final Cut Pro**: a marker at each image change, in the timeline (on the
     soundtrack), and the dissolves as Final Cut's own Cross Dissolve. In Final Cut:
@@ -808,10 +874,15 @@ sort together and never overwrite each other (stems and the gallery export's fil
   its tail (to the next whole frame). Photos are scaled to fit, with black bars around
   portrait or odd-shaped ones. It needs **ffmpeg**, which isn't bundled (macOS:
   `brew install ffmpeg`; Windows: `ffmpeg.exe` beside Kibble-481 or on the `PATH`; or
-  set `KIBBLE_FFMPEG`). Beside the video go the piece as a `.kibble` (saved with every
-  video export, so you can always come back to exactly what made it), the score as a MIDI
-  file (`<name>.mid`, to import again) and the image changes as a cue list
-  (`<name>-cues.csv`, as the gallery export writes it).
+  set `KIBBLE_FFMPEG`). Beside the video goes the piece as a `.kibble` (saved with every
+  video export, so you can always come back to exactly what made it); nothing else.
+- **While an export runs**, beside its progress bar: the time it has taken so far and
+  roughly how long it has left (worked out from how far it has got, so it settles as it
+  goes: useful for a 4K video). When it finishes, the status says how long it took.
+- **Only the `.kibble` is saved for you.** The video and editor exports save the piece as
+  a `.kibble` beside them, which holds everything (the score as MIDI inside it); a MIDI
+  file or a **Cue list (CSV)** (the image changes, with their times) is saved only when
+  you ask for it from the Export menu.
 - **Import** any MIDI file as a project, or add its tracks to this one. Files from Ambient
   MIDI Generator (Neon Noir, Megacity Rain, Neon Glide) get their score kit and city effects
   back.
@@ -841,16 +912,20 @@ the `.kibble` in the app to hear and edit it (File › Open…), or render it be
 
 - `--style` takes nocturne, pursuit, blackout, momento, noir, overcity, derelict,
   homeward, return, chamber, orbit, nebula, vigil, cinder, filmstrip, strata, canopy,
-  tarn, glassmere, quiet-hours, deep-field, sunreel, mistlight or haar (Nocturne if left out).
+  tarn, glassmere, quiet-hours, deep-field, sunreel, mistlight, haar or fogline (Nocturne if left out).
 - `--seed` picks the notes: the same seed, style, key, tempo and length always write the
   same piece. Leave it out for a new one each time.
 - `--bpm` and `--bars` set the tempo and length (the style's own tempo, and 24 bars, if
   left out; Deep Field's own ten minutes, Mistlight's six minutes forty, Haar's seven
-  and a quarter).
+  and a quarter, Fogline's 80 bars).
 - `--key` sets the tonic, 0 to 11 from C: 0 C, 2 D, 4 E, 5 F, 7 G, 9 A. Styles with a key
   of their own (Return, Orbit, Canopy, Tarn, Glassmere, Quiet Hours, Deep Field, Sunreel, Mistlight, Haar) set it
   first; `--key` after that moves it.
 - `--with` mashes one or two more styles up under the first (see Mashups).
+- `--controls` sets Fogline's controls as `name=value` pairs separated by commas: depth,
+  warmth, drift, density, bright, tension, space, wetness, width, grain and organic (0 to
+  10, 0 the base), sections (1 to 8), contrast (0 to 10) and arc (bloom, tide, descent,
+  dawn or breathing). See Fogline's controls.
 - `--remix` remixes the new piece by 1 (slightly) to 100 (radically), with its seed (see
   Remix):
 
@@ -887,7 +962,7 @@ are as the Gallery tab has them, and anything not given is as the `.kibble` file
 
 ```sh
 # for Final Cut Pro: the soundtrack, an FCPXML timeline of the photos with its markers,
-# a cue list and the .kibble
+# and the .kibble
 kibble-481-cli finalcut night.kibble out/ --photos ~/Pictures/harbour --fps 25 --hold 8
 
 # for DaVinci Resolve: the same, with the markers as an EDL beside it
@@ -896,7 +971,7 @@ kibble-481-cli resolve night.kibble out/ --photos ~/Pictures/harbour --fps 25 --
 # with each track as its own WAV too, for mixing in Fairlight
 kibble-481-cli resolve night.kibble out/ --photos ~/Pictures/harbour --stems
 
-# a finished H.264 video (needs ffmpeg), its .kibble, MIDI file and cue list beside it
+# a finished H.264 video (needs ffmpeg); the app saves its .kibble beside it
 kibble-481-cli video night.kibble night.mp4 --photos ~/Pictures/harbour --fps 25 \
     --transition inout --fade-in 1.5 --fade-out 0.8
 kibble-481-cli video night.kibble night-4k.mp4 --photos ~/Pictures/harbour --4k
@@ -973,7 +1048,7 @@ puts it away too. It stays as you left it.
 
 On a Mac, the menu bar's **File** menu has new pieces, **Open…** (⌘O), **Open Recent**,
 **Add Tracks from a MIDI File…**, **Choose the Gallery's Photos…**, **Save** (⌘S), **Save
-As…** (⇧⌘S) and **Export** (MIDI, WAV, stems, the gallery for Final Cut Pro or DaVinci
+As…** (⇧⌘S) and **Export** (MIDI, a cue list, WAV, stems, the gallery for Final Cut Pro or DaVinci
 Resolve, HD and 4K video), the
 same as the window's own **File** and **Export** menus. **Help › Kibble-481 Guide** (⇧⌘?;
 on Windows, in the File menu) opens the Guide: these pages on composing, the instrument,

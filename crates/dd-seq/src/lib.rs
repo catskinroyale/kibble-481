@@ -13,6 +13,7 @@ pub mod demo;
 pub mod engine;
 mod fill;
 mod filmstrip;
+pub mod fogline;
 pub mod fonts;
 mod glassmere;
 mod homeward;

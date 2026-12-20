@@ -1694,3 +1694,88 @@ folder, the timeline in a top row and photos not in it in a bottom row, dragged 
   The tiles scale with the pane's size against a reference of 1100 × 720 points (0.6 to
   3 times), and the size is remembered for the session. Thumbnails are now read at
   512 px for the larger tiles. A bar between the rows shares their height.
+
+## D70 — Fogline: a foundation shaped by its own controls (2026-12-20)
+
+Asked for a new drone score given as a prompt: a base sound (calm, wet, foggy, for
+black-and-white landscapes) and controls in five layers, each 0 to 10, applied only
+where set above 0, built up layer by layer; sections 1 to 8, contrast and an arc; rules
+(no parameter more than two levels between neighbouring sections, one key and mode,
+gradual transitions). The controls are to be part of the score type, and the style a
+foundation for further changes, not a finished score: a new branch, since varying the
+existing styles (D66, D67) hadn't given enough variety.
+
+- **A style with controls in the recipe** (`fogline.rs`, `Recipe::controls`, the
+  Foundation family). Kept in the recipe, they're saved with the piece, carried by new
+  notes, mashups, remixes and new notes for a section, and a change to them is a recipe
+  change, so the piece is written again on letting go like a new key. Left at the base,
+  nothing is written to the file, so older documents are unchanged.
+- **0 is the base, not the minimum.** "Apply only the controls I set above 0, leave the
+  base sound unchanged otherwise" read with "0 = off or minimal": a dial at 0 plays at
+  the base sound's level of it (`Dial::base`, chosen to match the base description: a
+  deep, warm drone, pads in two or three layers, long tails, a faint tape haze), and 1
+  to 10 run from the low description to the high one. So a dial set to 1 is the low
+  end, as the prompt's scales describe, and an untouched one leaves the base.
+- **Layers join as the dials call for them**: a track only exists while some point of
+  the piece needs it (the sub with depth, the Mist Pad, Haze and Harmonics with density,
+  Air with brightness, Bowed, Organ and Choir with organic, Tape Hiss and Crackle with
+  grain, Drizzle with wetness), fading in and out with its dial by expression.
+- **The sections**: each section gets every dial's level from the setting, moved by the
+  arc (bloom, breathing: density most, then brightness, depth, organic, width; descent
+  and dawn: brightness against depth) times the contrast (up to five levels), and a
+  little at random by the contrast; then no dial more than two levels from the section
+  before. Space and grain hold for the piece, as the hall and the tape are global. The
+  levels glide from one section's middle to the next, a quaver at a time, so a change
+  spans whole sections. Expression moves at most 3 a quaver, brightness and pan 2.
+- **What moves and what's set once**: the dynamic dials (depth, drift, warmth,
+  density, brightness, tension, wetness, width, organic) work through notes (the chord
+  voicing by the tension, chord by chord; the pad's tones by the density) and
+  controllers (expression, brightness, pan); the hall, reverb sends, widths, cut-offs
+  and tape follow the piece-wide setting. The synthesiser now takes pan (CC 10, gliding
+  over a tenth of a second) for the width's slow panning.
+- **The same piece under the dials**: the key, mode, chords' roots and the drone's note
+  come from the seed alone, so turning a dial reshapes the piece rather than writing
+  another. Its key is free, but choosing it smooths Phrygian and the harmonic minor to
+  the natural minor (the base is comforting).
+- **Sounds follow the dials**: turning a dial writes the piece again without keeping
+  the tracks' sounds and mix (else the controls' sounds would never arrive), and its beds
+  are its own; the tracks' dials, bar levels and the title are kept. Changing the
+  sections, or choosing Fogline, writes its own arrangement at the piece's length (other
+  styles keep the sections they're chosen over).
+- Measured at seed 11: about -18.4 LUFS with every dial at 1, -16.5 at the base, -14.6
+  to -14.2 with most up; peaks -7.4 to -1.1 dBFS, under the 0.95 limit.
+
+## D71 — Ambience rows, the synth's signal flow, an export timer, warmth, only the .kibble (2026-12-20)
+
+Asked for: ambience treated apart from the tracks, each bed's volume controlled through
+the piece; it shown which synth controls act on which part; an estimate and the elapsed
+time of an export (4K especially); an analogue warmth effect over everything, switched
+in the Effects; a check that a `.kibble` keeps every synth setting; and no CSV or MIDI
+saved unless asked for.
+
+- **Ambience rows in the roll** (`roll.rs` `ambience_lanes_ui`): a row per bed between the
+  notes and the lane, the notes shrinking upward to make room, so tracks and ambience are
+  apart. Each row edits the bed's `Track::levels`, the same bar levels as the Volume lane
+  (and the same `volume_lane` code, now taking the track), so they play, render, move with
+  sections and reach MIDI as before; the timeline already applied them to beds and fades
+  beds out after them. A picked bed (`RollState::bed`, from its row or the Ambience list)
+  gets a taller row; it doesn't change the selected track, so the music's lane stays put.
+- **Signal flow** (`sound.rs` `signal_flow`): drawn from the patch each frame rather than
+  as a fixed picture, so it says what this patch does: blocks lit only when they act, and
+  a modulation line only where its amount is above zero. Sources sit between Layer I and
+  Layer II so each line is short. Each stage has a colour (`Stage`), repeated as a swatch
+  on its group heading in the strips, which is how a dial is tied to its block.
+- **Export timer** (`Job::timing`): elapsed over progress, smoothed, shown after 1.5 s and
+  2%; no per-export model, since the video's frames and the audio share one progress.
+- **Warmth** (`effects::Warmth`, `Fx::warmth_on`/`warmth`, after tape on the master):
+  as warmth is usually done (searched): soft saturation biased so it adds mostly even
+  harmonics, as a valve stage, with a low-mid lift (about 3 dB around 220 Hz) and a top
+  softened from 16 down to 7 kHz with the amount, then gain matched (the demo at full
+  warmth is within 0.1 LU of without). Not tape (`Fx::tape`): no transport, no wow. A lamp
+  for on/off, with the amount kept while off; old files read off.
+- **Synth settings**: every `Patch` and `Layer` field is serialized (nothing skipped), and
+  a new test sets every one, saves a `.kibble`, and opens it equal.
+- **Only the `.kibble`**: the video and editor exports stopped writing `<name>.mid` and
+  `-cues.csv` beside them (D33, D64 had them); the `.kibble` holds the project and its MIDI.
+  A cue list is now **Export › Cue List (CSV)…** (`export::save_cues`), beside MIDI File.
+  Resolve's `.edl` markers stay: the editor reads them, they aren't a save file.

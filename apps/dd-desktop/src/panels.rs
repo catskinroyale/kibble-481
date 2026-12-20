@@ -61,6 +61,79 @@ pub(crate) fn fx_strip(ui: &mut egui::Ui, t: &Tokens, title: &str, help: &str, c
     rack_strip(ui, t, title, help, None, content);
 }
 
+/// Fogline's controls (D70): its four layers of dials and its evolution, each strip a
+/// column of knobs, 0 leaving a dial at the base sound. The piece is written again as
+/// they're let go (the recipe changed), keeping the tracks' own dials.
+fn fogline_controls(ui: &mut egui::Ui, t: &Tokens, c: &mut dd_seq::fogline::Controls, w: f32) {
+    use dd_seq::fogline::{Arc, Controls, Dial};
+    rack_strip_w(
+        ui,
+        t,
+        "Fogline controls",
+        "A foundation to build on: each dial 0 to 10, 0 leaving it at the base sound. Build it up layer by layer; the piece is written again as you let go, and the tracks' own dials, Remix and sections work on top",
+        None,
+        w,
+        |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                for (name, help, dials) in Dial::LAYERS {
+                    fx_strip(ui, t, name, help, |ui| {
+                        let mut vals: Vec<f32> = dials.iter().map(|d| c.get(*d) as f32).collect();
+                        let helps: Vec<String> =
+                            dials.iter().map(|d| format!("{}. 0: the base sound (as {}); double-click for it", d.help(), d.base())).collect();
+                        let mut knobs: Vec<widgets::Knob> = vals
+                            .iter_mut()
+                            .zip(dials.iter())
+                            .zip(&helps)
+                            .map(|((v, d), h)| widgets::Knob::new(d.label(), v, (0.0, 10.0), 0.0, 0, "", h))
+                            .collect();
+                        widgets::knob_rows(ui, &mut knobs);
+                        for (d, v) in dials.iter().zip(vals) {
+                            c.set(*d, v.round().clamp(0.0, 10.0) as u8);
+                        }
+                    });
+                }
+                fx_strip(ui, t, "Evolution", "How the piece changes: its connected sections, how much they differ, and the arc they follow. No dial moves more than two levels between neighbouring sections, and the key and mode hold throughout", |ui| {
+                    let mut sections = c.sections() as f32;
+                    let mut contrast = c.contrast as f32;
+                    let mut k = vec![
+                        widgets::Knob::new("Sections", &mut sections, (1.0, 8.0), 5.0, 0, "", "Connected parts, 1 to 8: the arrangement written afresh at this length"),
+                        widgets::Knob::new(
+                            "Contrast",
+                            &mut contrast,
+                            (0.0, 10.0),
+                            0.0,
+                            0,
+                            "",
+                            "Low: nearly the same throughout. High: clear shifts in density, brightness and depth between parts. 0: the base (as 3)",
+                        ),
+                    ];
+                    widgets::knob_rows(ui, &mut k);
+                    let sections = sections.round().clamp(1.0, 8.0) as u8;
+                    // (five, the base, kept as unset)
+                    c.sections = if sections == 5 && c.sections == 0 { 0 } else { sections };
+                    c.contrast = contrast.round().clamp(0.0, 10.0) as u8;
+                    for a in Arc::ALL {
+                        if widgets::lamp_row(ui, a.label(), c.arc == a, true).on_hover_text(a.help()).clicked() {
+                            c.arc = a;
+                        }
+                    }
+                });
+            });
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(c.describe()).font(t.font(10.5)).color(t.text_dim));
+                if ui
+                    .add_enabled(!c.is_base(), egui::Button::new("Back to the base"))
+                    .on_hover_text("Every control back to 0, the base sound, in five sections")
+                    .clicked()
+                {
+                    *c = Controls::default();
+                }
+            });
+        },
+    );
+}
+
 /// An export video button: a badge naming the size as video gear does (SD, 1080, 4K),
 /// what it is in small capitals under it, then what it's for and its pixels.
 /// Hover help for the score's status: the explanation is in the Guide.
@@ -632,6 +705,7 @@ impl App {
         if beds.is_empty() {
             ui.label(egui::RichText::new("None: just the music.").font(t.font(10.5)).color(t.text_dim));
         }
+        let mut pick: Option<usize> = None;
         for i in beds {
             let peak = self.meter(i);
             let tr = &mut self.doc.project.tracks[i];
@@ -663,7 +737,12 @@ impl App {
                                 });
                             }
                             None => {
-                                crate::mixer_ui::marquee(ui, bed.name, name_w, font, colour, t.inset).on_hover_text(bed.help);
+                                if crate::mixer_ui::marquee(ui, bed.name, name_w, font, colour, t.inset)
+                                    .on_hover_text(format!("{}. Click to pick its volume row under the roll", bed.help))
+                                    .clicked()
+                                {
+                                    pick = Some(i);
+                                }
                             }
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -677,6 +756,9 @@ impl App {
                     });
                 });
             ui.add_space(3.0);
+        }
+        if let Some(i) = pick {
+            self.roll.bed = Some(i);
         }
         let stopped = !self.playing();
         if let Some(k) = add {
@@ -831,7 +913,7 @@ impl App {
                     });
                     // ---- ensemble and tuning
                     let mut noir = false;
-                    fx_strip(ui, &t, "Ensemble", "A string-machine chorus, worn tape, and the tuning", |ui| {
+                    fx_strip(ui, &t, "Ensemble", "A string-machine chorus, worn tape, analogue warmth, and the tuning", |ui| {
                         widgets::unit_dial(
                             ui,
                             "Ensemble",
@@ -852,6 +934,28 @@ impl App {
                             widgets::DialLayout::Under,
                             |v| format!("{:.0}%", v * 100.0),
                         );
+                        strip_rule(ui, &t);
+                        if widgets::lamp_row(ui, "Warmth", fx.warmth_on, true)
+                            .on_hover_text(
+                                "Analogue warmth over the whole piece: a valve stage's soft saturation (mostly even harmonics), \
+                                 a lift in the low mids and a softened top, at about the same loudness. Not tape: no wow, no hiss",
+                            )
+                            .clicked()
+                        {
+                            fx.warmth_on = !fx.warmth_on;
+                        }
+                        ui.add_enabled_ui(fx.warmth_on, |ui| {
+                            widgets::unit_dial(
+                                ui,
+                                "Warm",
+                                "How much warmth: a touch of colour to a rich, thick valve sound",
+                                &mut fx.warmth,
+                                0.5,
+                                10.0,
+                                widgets::DialLayout::Under,
+                                |v| format!("{:.0}%", v * 100.0),
+                            );
+                        });
                         strip_rule(ui, &t);
                         ui.label(egui::RichText::new("Tuning").font(t.font(10.0)).color(t.text_dim));
                         for tu in Tuning::ALL {
@@ -1444,6 +1548,10 @@ impl App {
                         }
                     }
                 });
+                // Fogline's controls (D70), while it's one of the piece's styles
+                if dd_seq::mashup::styles(r).contains(&Style::Fogline) {
+                    fogline_controls(ui, t, &mut r.controls, w);
+                }
                 // remix: the piece made into another from where it is, by an amount (D67)
                 rack_strip_w(
                     ui,
