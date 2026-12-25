@@ -21,9 +21,46 @@ pub const PAD_R: f32 = 22.0;
 const SLIDER_ROW_H: f32 = 45.0;
 const THUMB_RING: f32 = 7.0;
 
+/// Whether a control is held, from the press itself: `dragged()` waits until the pointer
+/// has gone 6 points (or 0.8 s), so a control that goes by it sticks and then jumps (D73).
+pub fn grabbed(ui: &Ui, resp: &Response) -> bool {
+    resp.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_down())
+}
+
+/// Where the pointer holds a control along its track: where it is, less how far from the
+/// `thumb`'s middle it took hold, so taking the thumb (within `reach`) doesn't move it. A
+/// press elsewhere brings the thumb to the pointer. None until there is a move to make.
+pub fn grab_at(ui: &Ui, resp: &Response, pointer: f32, thumb: f32, reach: f32) -> Option<f32> {
+    let on_thumb = (pointer - thumb).abs() <= reach;
+    if !grabbed(ui, resp) {
+        // (a tap so quick its press and release came in one frame)
+        return (resp.clicked() && !on_thumb).then_some(pointer);
+    }
+    let id = resp.id.with("grab");
+    if ui.input(|i| i.pointer.primary_pressed()) {
+        ui.data_mut(|d| d.insert_temp(id, if on_thumb { pointer - thumb } else { 0.0 }));
+        return (!on_thumb).then_some(pointer);
+    }
+    let off: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(0.0);
+    (ui.input(|i| i.pointer.delta()) != egui::Vec2::ZERO).then_some(pointer - off)
+}
+
 /// Run `content` inset to the panel's content column.
 pub fn inset<R>(ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> R {
     egui::Frame::NONE.inner_margin(egui::Margin { left: PAD_L as i8, right: PAD_R as i8, top: 0, bottom: 0 }).show(ui, content).inner
+}
+
+/// Contents that may widen the panel they're in, but only to `max`. When a right-hand
+/// panel's contents are wider than its limit, egui reckons its left edge from their far
+/// end, beyond the window, and lays what's beside it over the panel's left side (D75);
+/// here what's over is cut off on the right instead.
+pub fn within<R>(ui: &mut Ui, max: f32, content: impl FnOnce(&mut Ui) -> R) -> R {
+    let room = ui.max_rect();
+    let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(room));
+    let out = content(&mut inner);
+    let w = inner.min_rect().width().min(max).max(room.width());
+    ui.allocate_rect(Rect::from_min_size(room.min, vec2(w, room.height())), Sense::hover());
+    out
 }
 
 /// A slider row: what it controls and how values map onto its track.
@@ -187,9 +224,14 @@ pub fn slider(ui: &mut Ui, spec: &SliderSpec, value: &mut f64, enabled: bool) ->
         }
     } else if enabled && (label_resp.double_clicked() || resp.double_clicked()) {
         *value = spec.default;
-    } else if enabled && (resp.dragged() || resp.drag_started()) {
-        if let Some(p) = resp.interact_pointer_pos() {
-            let fine_id = id.with("fine");
+    } else if enabled && (grabbed(ui, &resp) || resp.clicked()) {
+        let fine_id = id.with("fine");
+        if ui.input(|i| i.pointer.primary_pressed()) {
+            ui.data_mut(|d| d.remove::<f64>(fine_id));
+        }
+        if let Some(p) = resp.interact_pointer_pos()
+            && let Some(x) = grab_at(ui, &resp, p.x, thumb_x, THUMB_RING + 1.0)
+        {
             let pos = if ui.input(|i| i.modifiers.shift) {
                 // A tenth of the pointer's travel; the unrounded position is kept so slow
                 // drags add up instead of rounding back to the same step.
@@ -198,22 +240,11 @@ pub fn slider(ui: &mut Ui, spec: &SliderSpec, value: &mut f64, enabled: bool) ->
                 let start = kept.unwrap_or_else(|| spec.position(*value));
                 (start + f64::from(dx / track_rect.width()) * 0.1).clamp(0.0, 1.0)
             } else {
-                f64::from((p.x - track_rect.left()) / track_rect.width())
+                f64::from((x - track_rect.left()) / track_rect.width())
             };
             ui.data_mut(|d| d.insert_temp(fine_id, pos));
             *value = spec.snap(spec.value_at(pos));
         }
-        if resp.drag_stopped() {
-            ui.data_mut(|d| d.remove::<f64>(id.with("fine")));
-        }
-    } else if enabled
-        && resp.clicked()
-        && let Some(p) = resp.interact_pointer_pos()
-        && !on_thumb(p)
-    {
-        // A click on the thumb leaves it, so a double-click there is a clean reset.
-        let pos = f64::from((p.x - track_rect.left()) / track_rect.width());
-        *value = spec.snap(spec.value_at(pos));
     }
     if enabled && resp.hovered() && resp.hover_pos().is_some_and(on_thumb) {
         resp.clone().on_hover_text(format!("{help}\nDouble-click to reset."));
@@ -629,12 +660,13 @@ pub fn dial(
     let (cell, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::click_and_drag());
     let id = resp.id.with("turn");
     let mut changed = false;
-    if resp.drag_started() {
+    let held = grabbed(ui, &resp);
+    if held && ui.input(|i| i.pointer.primary_pressed()) {
         // the unrounded turn, held while dragging, so values that round still move smoothly
         ui.data_mut(|d| d.insert_temp(id, to_turn(*v)));
     }
-    if resp.dragged() {
-        let d = resp.drag_delta();
+    let d = if held { ui.input(|i| i.pointer.delta()) } else { egui::Vec2::ZERO };
+    if d != egui::Vec2::ZERO {
         let held: f32 = ui.data(|m| m.get_temp(id)).unwrap_or_else(|| to_turn(*v));
         // a full sweep is about 150 points of drag
         let x = (held + (d.x - d.y) / 75.0).clamp(*spec.turns.start(), *spec.turns.end());
@@ -993,46 +1025,52 @@ pub fn strip_heading(ui: &mut Ui, text: &str, enabled: bool) {
     ui.label(egui::RichText::new(text).font(t.font(10.0)).color(if enabled { t.text_dim } else { t.text_disabled }));
 }
 
-/// A push button with a neon lamp: it flares while pressed and fades after, like a
-/// lamp behind a momentary switch. Returns the button's response (check `clicked`).
-pub fn neon_button(ui: &mut Ui, label: &str, enabled: bool) -> Response {
+/// How tall a push button is.
+pub const PUSH_H: f32 = 27.0;
+
+/// A momentary push button: a raised cap in a dark well that sinks while it's held and
+/// springs back, its rim flashing as it fires. It has no lamp, since a lamp here means
+/// something is on and stays on (`lamp_row`), and this does one thing and is done (D74).
+/// Returns the button's response (check `clicked`).
+pub fn push_button(ui: &mut Ui, label: &str, width: f32, enabled: bool) -> Response {
+    const DEPTH: f32 = 3.0;
     let t = Tokens::get(ui.ctx());
     let sense = if enabled { Sense::click() } else { Sense::hover() };
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 21.0), sense);
+    let (well, resp) = ui.allocate_exact_size(vec2(width, PUSH_H), sense);
     let fired = resp.id.with("fired");
     let now = ui.input(|i| i.time);
     if resp.clicked() {
         ui.data_mut(|d| d.insert_temp(fired, now));
     }
     let since = ui.data(|d| d.get_temp::<f64>(fired)).map_or(f64::MAX, |at| now - at);
-    let down = enabled && resp.is_pointer_button_down_on();
-    let level = if down { 1.0 } else { (1.0 - since / 0.7).clamp(0.0, 1.0) as f32 };
-    if level > 0.0 && !down {
+    let flash = (1.0 - since / 0.45).clamp(0.0, 1.0) as f32;
+    if flash > 0.0 {
         ui.ctx().request_repaint();
     }
-    let fill = if !enabled {
-        t.button
-    } else if down {
-        t.pressed
-    } else if resp.hovered() {
-        t.hover
-    } else {
-        t.button
-    };
-    ui.painter().rect_filled(r, 3.0, fill);
-    let edge = if level > 0.0 { lerp_colour(t.button_border, t.accent, level) } else { t.button_border };
-    ui.painter().rect_stroke(r, 3.0, Stroke::new(1.0, edge), StrokeKind::Inside);
-    let lamp_r = Rect::from_min_size(pos2(r.left() + 4.0, r.center().y - 6.0), vec2(12.0, 12.0));
-    let mut lui = ui.new_child(egui::UiBuilder::new().max_rect(lamp_r));
-    lamp_level(&mut lui, level, if enabled { t.accent } else { t.text_disabled }, 12.0);
-    let c = if !enabled {
-        t.text_disabled
-    } else if level > 0.0 || resp.hovered() {
-        t.text
-    } else {
-        t.text_label
-    };
-    ui.painter().with_clip_rect(r).text(pos2(r.left() + 20.0, r.center().y), Align2::LEFT_CENTER, label, t.font(10.5), c);
+    let held = enabled && resp.is_pointer_button_down_on() && resp.hovered();
+    let p = ui.ctx().animate_bool_with_time(resp.id.with("in"), held, 0.05);
+    let painter = ui.painter();
+    // the well it moves in, its rim lit for a moment once pressed
+    painter.rect_filled(well, 5.0, t.canvas);
+    painter.rect_stroke(well, 5.0, Stroke::new(1.0, lerp_colour(t.button_border, t.accent, flash)), StrokeKind::Inside);
+    let r = well.shrink(2.5);
+    if !enabled {
+        // flat: nothing to press
+        painter.rect_filled(r, 3.5, t.button.gamma_multiply(0.5));
+        painter.with_clip_rect(r).text(r.center(), Align2::CENTER_CENTER, label, t.semibold(11.0), t.text_disabled);
+        return resp;
+    }
+    // the cap: its front edge shows under its face while it stands proud
+    let travel = DEPTH * p;
+    let face = Rect::from_min_max(pos2(r.left(), r.top() + travel), pos2(r.right(), r.bottom() - DEPTH + travel));
+    let top = lerp_colour(t.button, t.text, if resp.hovered() { 0.24 } else { 0.15 });
+    let top = lerp_colour(top, Color32::BLACK, 0.25 * p);
+    painter.rect_filled(Rect::from_min_max(face.min, r.max), 3.5, lerp_colour(top, Color32::BLACK, 0.55));
+    painter.rect_filled(face, 3.5, top);
+    // light along its top edge
+    let hl = Rect::from_min_max(face.min + vec2(3.0, 0.5), pos2(face.right() - 3.0, face.top() + 1.5));
+    painter.rect_filled(hl, 0.5, t.text.gamma_multiply(0.35 * (1.0 - p)));
+    painter.with_clip_rect(face).text(face.center(), Align2::CENTER_CENTER, label, t.semibold(11.0), t.text);
     resp
 }
 
@@ -1191,5 +1229,28 @@ mod tests {
         assert_eq!(s.format(185.0), "3:05");
         assert_eq!(s.parse("3:05"), Some(185.0));
         assert_eq!(s.parse("90"), Some(90.0));
+    }
+
+    /// Contents too wide for a right-hand panel leave it at its limit, nothing over it.
+    #[test]
+    fn wide_contents_leave_the_panel_uncovered() {
+        let ctx = egui::Context::default();
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1200.0, 800.0));
+        let (mut seen, mut left) = (Rect::NOTHING, 0.0);
+        for _ in 0..5 {
+            let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+            let _ = ctx.run_ui(input, |ui| {
+                egui::Panel::right("drawer").frame(egui::Frame::NONE).default_size(380.0).size_range(330.0..=640.0).show(ui, |ui| {
+                    within(ui, 640.0, |ui| {
+                        seen = ui.max_rect();
+                        ui.allocate_exact_size(vec2(900.0, 20.0), Sense::hover());
+                    });
+                });
+                left = ui.available_rect_before_wrap().right();
+            });
+        }
+        // (and what's beside it stops where it starts)
+        assert!((left - seen.left()).abs() < 1.5, "{left} {seen:?}");
+        assert!((seen.width() - 640.0).abs() < 1.5 && (seen.right() - 1200.0).abs() < 1.5, "{seen:?}");
     }
 }

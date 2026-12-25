@@ -422,3 +422,109 @@ fn beds_fade_out_with_the_music() {
     let (before, last) = (rms(music - fade - 3.0, music - fade), rms(music - 1.0, music));
     assert!(last < before * 0.1, "{before} → {last}");
 }
+
+/// Two pads holding a chord each for eight bars, playing, four seconds in.
+fn two_pads_playing(f: &FontBank, sr: u32) -> (crate::project::Project, Engine) {
+    use crate::project::{Note, PPQ, Project, Track};
+    let mut p = Project { bpm: 60.0, length_bars: 8, ..Project::default() };
+    for (name, keys) in [("Rain Pad", [45, 52, 57]), ("Neon Brass", [60, 64, 69])] {
+        let mut t = Track::new(name, Source::Synth(dd_dsp::patch::by_name(name)), 0);
+        t.notes = keys.map(|key| Note { start: 0, len: PPQ * 32, key, vel: 100 }).to_vec();
+        p.tracks.push(t);
+    }
+    let mut e = Engine::new(sr, Shared::new());
+    e.handle(Cmd::Mix(Box::new(crate::engine::MixSettings::of(&p))));
+    e.handle(Cmd::Instruments(p.tracks.iter().map(|t| make_instrument(&t.source, f, sr).0).collect()));
+    e.handle(Cmd::Timeline(std::sync::Arc::new(crate::timeline::Timeline::from_project(&p))));
+    e.handle(Cmd::Play(0.0));
+    (p, e)
+}
+
+fn edit_to(p: &crate::project::Project, scale: f64, slots: Option<Vec<crate::engine::SlotFrom>>) -> Cmd {
+    Cmd::Edit(Box::new(crate::engine::Edit {
+        timeline: std::sync::Arc::new(crate::timeline::Timeline::from_project(p)),
+        scale,
+        tracks: slots.map(|s| (s, Box::new(crate::engine::MixSettings::of(p)))),
+    }))
+}
+
+fn play_on(e: &mut Engine, n: usize) -> Vec<f32> {
+    let (mut l, mut r) = (vec![0.0; n], vec![0.0; n]);
+    for (a, b) in l.chunks_mut(512).zip(r.chunks_mut(512)) {
+        e.render(a, b);
+    }
+    l
+}
+
+/// An edit changes only what it edits (D73): a note written further on, a silent track
+/// taken away, or a dial that doesn't move leave the held chords exactly as they were.
+#[test]
+fn an_edit_leaves_held_notes_alone() {
+    use crate::engine::SlotFrom::Keep;
+    use crate::project::{Note, PPQ};
+    let (f, sr) = (FontBank::default(), 24000);
+    for what in ["note", "remove", "tweak"] {
+        let (mut p, mut a) = two_pads_playing(&f, sr);
+        let (_, mut b) = two_pads_playing(&f, sr);
+        p.tracks[0].strip.mute = what == "remove";
+        for e in [&mut a, &mut b] {
+            e.handle(Cmd::Mix(Box::new(crate::engine::MixSettings::of(&p))));
+            play_on(e, sr as usize * 4);
+        }
+        match what {
+            "note" => {
+                p.tracks[1].notes.push(Note { start: PPQ * 16, len: PPQ, key: 72, vel: 90 });
+                a.handle(edit_to(&p, 1.0, None));
+            }
+            "remove" => {
+                p.tracks.remove(0);
+                a.handle(edit_to(&p, 1.0, Some(vec![Keep(1)])));
+            }
+            _ => a.handle(Cmd::Tweak(0, Box::new(dd_dsp::patch::by_name("Rain Pad")))),
+        }
+        assert!(play_on(&mut a, sr as usize) == play_on(&mut b, sr as usize), "{what} disturbed the held notes");
+    }
+}
+
+/// Removing a sounding track fades it out as a mute does: no step in the sound.
+#[test]
+fn a_removed_track_fades_without_a_click() {
+    use crate::engine::SlotFrom::Keep;
+    let (f, sr) = (FontBank::default(), 48000);
+    let step = |v: &[f32]| v.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+    // at several places in the wave, so one isn't let off by a zero crossing
+    for extra in [0, 37, 111, 230] {
+        let (mut p, mut e) = two_pads_playing(&f, sr);
+        let before = play_on(&mut e, sr as usize * 2 + extra);
+        let usual = step(&before[before.len() - 4800..]);
+        p.tracks.remove(1);
+        e.handle(edit_to(&p, 1.0, Some(vec![Keep(0)])));
+        let mut after = vec![*before.last().unwrap()];
+        after.extend(play_on(&mut e, 4800));
+        assert!(step(&after) < usual * 1.3, "a step of {} (usually {usual})", step(&after));
+        assert!(e.shared_peak(0) > 0.01, "the other track stopped");
+    }
+}
+
+/// An edit that takes a held note away lets it go, one that puts a note under the
+/// playhead starts it, and a new tempo keeps the place in the music.
+#[test]
+fn an_edit_is_heard_at_once() {
+    let (f, sr) = (FontBank::default(), 24000);
+    let (mut p, mut e) = two_pads_playing(&f, sr);
+    p.tracks[0].strip.mute = true;
+    e.handle(Cmd::Mix(Box::new(crate::engine::MixSettings::of(&p))));
+    play_on(&mut e, sr as usize * 4);
+    let notes = std::mem::take(&mut p.tracks[1].notes);
+    e.handle(edit_to(&p, 1.0, None));
+    play_on(&mut e, sr as usize * 12);
+    assert!(e.shared_peak(1) < 1e-3, "the note taken away still sounds");
+    p.tracks[1].notes = notes;
+    e.handle(edit_to(&p, 1.0, None));
+    play_on(&mut e, sr as usize);
+    assert!(e.shared_peak(1) > 0.01, "the note put back is silent");
+    let at = e.position();
+    p.bpm = 120.0;
+    e.handle(edit_to(&p, 0.5, None));
+    assert!((e.position() - at / 2.0).abs() < 1e-9);
+}

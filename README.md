@@ -433,9 +433,9 @@ out.kibble --style tarn --with deep-field` (or `--with canopy,pursuit` for three
 ### Remix
 
 The **Remix** pane, under the Style pane, makes the piece (a mashup or a single style)
-into another one from where it is. Set how far with the slider, from **slight** to
-**radical**, and press **🔀 Remix**. Press it again for another remix; ⌘Z brings the last
-one back. The further the slider goes, the more changes, and in bigger ways:
+into another one from where it is. Set how far with the **Amount** dial, from very slight
+(left) to radical (right), and press **🔀 Remix** beside it. Press it again for another remix; ⌘Z brings the last
+one back. The further the dial goes, the more changes, and in bigger ways:
 
 - **Any amount**: every track's dials turn toward somewhere new. Variety turns by the
   amount, density and complexity by less (a little of either is heard at once), and a
@@ -462,7 +462,8 @@ mashups. Each dial runs 0 to 10. **0 leaves it at the base sound** (its hover sa
 that sits); 1 to 10 run from its low description to its high one. The piece is written
 again as you let go of a dial, keeping the tracks' own dials (Dens, Cmplx, Vary), its
 key and its chords, so turning a dial reshapes the same piece. **Back to the base** sets
-every control to 0.
+every control to 0. The layers stand two to a column, with the evolution beside them, or
+under them when the panel is narrow.
 
 - **Low end**: **Depth** (low: thin and light, the drone an octave up and no sub; high:
   deep, slow sub swells felt more than heard), **Warmth** (low: cool, pale and glassy;

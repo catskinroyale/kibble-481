@@ -25,6 +25,28 @@ impl Msg {
         }
     }
 
+    /// Whether two messages set the same controller.
+    pub fn same_control(&self, o: &Msg) -> bool {
+        match (self, o) {
+            (Msg::Cc(a, _), Msg::Cc(b, _)) => a == b,
+            (Msg::Bend(_), Msg::Bend(_)) | (Msg::Pressure(_), Msg::Pressure(_)) => true,
+            _ => false,
+        }
+    }
+
+    /// The same controller at rest, as before anything was written for it, for those that
+    /// rest alike on every instrument (the wheel and volume don't: they stay put).
+    pub fn at_rest(&self) -> Option<Msg> {
+        match *self {
+            Msg::Cc(11, _) => Some(Msg::Cc(11, 127)),
+            Msg::Cc(c @ (10 | 74), _) => Some(Msg::Cc(c, 64)),
+            Msg::Cc(64, _) => Some(Msg::Cc(64, 0)),
+            Msg::Bend(_) => Some(Msg::Bend(0)),
+            Msg::Pressure(_) => Some(Msg::Pressure(0)),
+            _ => None,
+        }
+    }
+
     pub fn of_ctrl(kind: CtrlKind, value: i16) -> Msg {
         match kind {
             CtrlKind::Cc(n) => Msg::Cc(n, value.clamp(0, 127) as u8),
@@ -49,7 +71,13 @@ struct Span {
     track: u16,
     key: u8,
     vel: u8,
+    /// Whether it is worth restarting part way through (see `chases`).
+    chase: bool,
 }
+
+/// A note held at some moment: its track, its key, and its strike as `chase` gives it, if
+/// it is one to restart part way through.
+pub type Held = (u16, u8, Option<(Msg, f64)>);
 
 #[derive(Clone, Debug, Default)]
 pub struct Timeline {
@@ -127,9 +155,7 @@ impl Timeline {
                 let (a, b) = (p.tick_secs(n.start), p.tick_secs(n.end()));
                 events.push(Event { t: a, track, msg: Msg::On(n.key, n.vel.max(1)) });
                 events.push(Event { t: b, track, msg: Msg::Off(n.key) });
-                if chases(&t.source, n.key) {
-                    spans.push(Span { start: a, end: b, track, key: n.key, vel: n.vel.max(1) });
-                }
+                spans.push(Span { start: a, end: b, track, key: n.key, vel: n.vel.max(1), chase: chases(&t.source, n.key) });
             }
             for c in &t.ctrls {
                 events.push(Event { t: p.tick_secs(c.tick), track, msg: Msg::of_ctrl(c.kind, c.value) });
@@ -209,6 +235,23 @@ impl Timeline {
     /// stand, then the sustained notes sounding across it; each with when it was sent
     /// (a note, when it began).
     pub fn chase(&self, t: f64) -> Vec<(u16, Msg, f64)> {
+        let mut out = self.controls(t);
+        for s in &self.spans {
+            if s.chase && s.start < t && s.end - t > 0.15 {
+                out.push((s.track, Msg::On(s.key, s.vel), s.start));
+            }
+        }
+        out
+    }
+
+    /// The notes held at `t`.
+    pub fn held(&self, t: f64) -> Vec<Held> {
+        let again = |s: &Span| (s.chase && s.end - t > 0.15).then_some((Msg::On(s.key, s.vel), s.start));
+        self.spans.iter().filter(|s| s.start <= t && s.end > t).map(|s| (s.track, s.key, again(s))).collect()
+    }
+
+    /// Each track's controllers as they stand at `t`, with when each was sent.
+    pub fn controls(&self, t: f64) -> Vec<(u16, Msg, f64)> {
         let mut out: Vec<(u16, Msg, f64)> = Vec::new();
         let mut seen: Vec<(u16, u8)> = Vec::new();
         // the latest of each controller before t, newest first
@@ -225,11 +268,6 @@ impl Timeline {
             }
         }
         out.reverse();
-        for s in &self.spans {
-            if s.start < t && s.end - t > 0.15 {
-                out.push((s.track, Msg::On(s.key, s.vel), s.start));
-            }
-        }
         out
     }
 }

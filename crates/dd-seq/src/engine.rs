@@ -155,15 +155,35 @@ impl MixSettings {
 /// A short preview: (start, length) in seconds, key, velocity of each note.
 pub type Preview = Vec<(f64, f64, u8, u8)>;
 
+/// Where a track's instrument comes from when the tracks change.
+pub enum SlotFrom {
+    /// The one that was at this place, still sounding.
+    Keep(usize),
+    New(Box<dyn Instrument>),
+}
+
+/// The piece edited while it may be playing, taken up in one go (D73): the notes held on
+/// both sides of the edit play on, and the tracks taken away fade out.
+pub struct Edit {
+    pub timeline: Arc<Timeline>,
+    /// The new time of a place in the music over its old one (a new tempo), else 1.
+    pub scale: f64,
+    /// After tracks are added, removed or moved: each track's instrument, and the mix.
+    pub tracks: Option<(Vec<SlotFrom>, Box<MixSettings>)>,
+}
+
 /// Commands to the engine.
 pub enum Cmd {
     Timeline(Arc<Timeline>),
-    /// Replace every track's instrument (after tracks are added, removed or moved).
+    Edit(Box<Edit>),
+    /// Replace every track's instrument at once (setting up; `Edit` while playing).
     Instruments(Vec<Box<dyn Instrument>>),
     /// Replace one track's instrument (its sound changed).
     Instrument(usize, Box<dyn Instrument>),
-    /// Change a synth track's patch while it plays.
+    /// Change a synth track's patch while it plays: held notes start again in it.
     Patch(usize, Box<Patch>),
+    /// Turn a synth track's controls: held notes play on, following them.
+    Tweak(usize, Box<Patch>),
     Mix(Box<MixSettings>),
     /// Play from a position; before zero, the metronome counts in.
     Play(f64),
@@ -237,9 +257,37 @@ struct Slot {
     /// The strip's compressor, and whether it was on in the last block.
     comp: Compressor,
     comp_on: bool,
+    /// Whether it went through the ensemble in the last block.
+    chorus: bool,
     l: Vec<f32>,
     r: Vec<f32>,
 }
+
+impl Slot {
+    fn new(inst: Box<dyn Instrument>, sr: f32) -> Slot {
+        Slot {
+            inst,
+            gains: Gains::default(),
+            cut: CutFilter::new(sr),
+            comp: Compressor::new(sr),
+            comp_on: false,
+            chorus: false,
+            l: Vec::new(),
+            r: Vec::new(),
+        }
+    }
+}
+
+/// A slot whose track was removed or given another instrument, fading out as a mute
+/// does rather than stopping dead (a click).
+struct Fading {
+    slot: Slot,
+    /// Samples left.
+    left: usize,
+}
+
+/// How long a removed track takes to fade, in seconds.
+const FADE_OUT: f32 = 0.01;
 
 /// The metronome's click: a short decaying sine.
 #[derive(Default)]
@@ -252,6 +300,7 @@ struct Click {
 pub struct Engine {
     sr: f32,
     slots: Vec<Slot>,
+    fading: Vec<Fading>,
     timeline: Arc<Timeline>,
     idx: usize,
     pos: f64,
@@ -286,6 +335,7 @@ impl Engine {
         Engine {
             sr,
             slots: Vec::new(),
+            fading: Vec::with_capacity(2 * MAX_TRACKS),
             timeline: Arc::new(Timeline::default()),
             idx: 0,
             pos: 0.0,
@@ -348,24 +398,16 @@ impl Engine {
                 }
             }
             Cmd::Instruments(list) => {
-                self.slots = list
-                    .into_iter()
-                    .map(|inst| Slot {
-                        inst,
-                        gains: Gains::default(),
-                        cut: CutFilter::new(self.sr),
-                        comp: Compressor::new(self.sr),
-                        comp_on: false,
-                        l: Vec::new(),
-                        r: Vec::new(),
-                    })
-                    .collect();
+                self.slots = list.into_iter().map(|inst| Slot::new(inst, self.sr)).collect();
                 self.apply_tuning();
                 self.snap_gains();
             }
+            Cmd::Edit(e) => self.edit(*e),
             Cmd::Instrument(i, inst) => {
                 if let Some(s) = self.slots.get_mut(i) {
-                    s.inst = inst;
+                    let new = Slot { gains: s.gains, ..Slot::new(inst, self.sr) };
+                    let old = std::mem::replace(s, new);
+                    self.fade_out(old);
                 }
                 self.apply_tuning();
                 self.rechase(i);
@@ -379,6 +421,11 @@ impl Engine {
                     }
                 }
                 self.rechase(i);
+            }
+            Cmd::Tweak(i, p) => {
+                if let Some(s) = self.slots.get_mut(i) {
+                    s.inst.set_patch(&p);
+                }
             }
             Cmd::Audition(track, notes) => {
                 let sr = self.sr as f64;
@@ -410,6 +457,7 @@ impl Engine {
             Cmd::Metronome(on) => self.metronome = on,
             Cmd::Endless(on) => self.endless = on,
             Cmd::Panic => {
+                self.fading.clear();
                 for s in self.slots.iter_mut() {
                     s.inst.reset();
                     s.comp.clear();
@@ -421,6 +469,93 @@ impl Engine {
                 self.warmth.clear();
             }
             Cmd::Volume(v) => self.volume = v,
+        }
+    }
+
+    fn fade_out(&mut self, slot: Slot) {
+        self.fading.push(Fading { slot, left: (FADE_OUT * self.sr) as usize });
+    }
+
+    /// Take up an edited piece where it is. Only what the edit changed is heard to
+    /// change: a note held before and after it plays on, one that's gone is let go, and
+    /// one that's new starts.
+    fn edit(&mut self, e: Edit) {
+        let Edit { timeline, scale, tracks } = e;
+        let old = std::mem::replace(&mut self.timeline, timeline);
+        // what has been played: up to here, less any event due now but not yet sent
+        let was = match old.events.get(self.idx) {
+            Some(x) if x.t <= self.pos => x.t - 1e-9,
+            _ => self.pos,
+        };
+        // the place each track had before
+        let mut from: Vec<Option<usize>> = (0..self.slots.len()).map(Some).collect();
+        if let Some((list, mix)) = tracks {
+            let mut before: Vec<Option<Slot>> = std::mem::take(&mut self.slots).into_iter().map(Some).collect();
+            from.clear();
+            for f in list {
+                let (slot, place) = match f {
+                    SlotFrom::Keep(j) => match before.get_mut(j).and_then(Option::take) {
+                        Some(s) => (s, Some(j)),
+                        None => (Slot::new(Box::new(crate::fonts::Silent), self.sr), None),
+                    },
+                    SlotFrom::New(inst) => (Slot::new(inst, self.sr), None),
+                };
+                self.slots.push(slot);
+                from.push(place);
+            }
+            for s in before.into_iter().flatten() {
+                self.fade_out(s);
+            }
+            self.set_mix(*mix);
+            self.apply_tuning();
+            // previews follow their tracks
+            self.pending.retain_mut(|p| match from.iter().position(|f| *f == Some(p.1)) {
+                Some(i) => {
+                    p.1 = i;
+                    true
+                }
+                None => false,
+            });
+        }
+        self.pos *= scale;
+        self.looping = self.looping.map(|(a, b)| (a * scale, b * scale));
+        let now = was * scale;
+        self.idx = self.timeline.index_after(now);
+        if !self.playing || self.pos < 0.0 {
+            return;
+        }
+        let (held, controls) = (old.held(was), old.controls(was));
+        let new_held = self.timeline.held(now);
+        let new_controls = self.timeline.controls(now);
+        for (i, f) in from.iter().enumerate() {
+            let before = f.map(|f| f as u16);
+            let me = i as u16;
+            // let go of what's no longer held
+            for h in held.iter().filter(|h| Some(h.0) == before) {
+                if !new_held.iter().any(|n| n.0 == me && n.1 == h.1) {
+                    self.dispatch(i, Msg::Off(h.1));
+                }
+            }
+            // a controller the edit took away goes back to rest; the ones it moved, move
+            for c in controls.iter().filter(|c| Some(c.0) == before) {
+                if let Some(rest) = c.1.at_rest()
+                    && !new_controls.iter().any(|n| n.0 == me && n.1.same_control(&c.1))
+                {
+                    self.dispatch(i, rest);
+                }
+            }
+            for n in new_controls.iter().filter(|n| n.0 == me) {
+                if !controls.iter().any(|c| Some(c.0) == before && c.1 == n.1) {
+                    self.dispatch(i, n.1);
+                }
+            }
+            for n in new_held.iter().filter(|n| n.0 == me) {
+                if let Some((msg, at)) = n.2
+                    && !held.iter().any(|h| Some(h.0) == before && h.1 == n.1)
+                {
+                    self.play(i, msg, at);
+                }
+            }
         }
     }
 
@@ -650,6 +785,7 @@ impl Engine {
                 self.shared.push_reduction(ti, reduction);
             }
             let chorus = ens_on && self.mix.strips.get(ti).is_some_and(|st| st.ensemble);
+            s.chorus = chorus;
             let (out_l, out_r) = if chorus { (&mut ens_l[..], &mut ens_r[..]) } else { (&mut *left, &mut *right) };
             let mut peak = 0.0f32;
             for k in 0..n {
@@ -673,6 +809,34 @@ impl Engine {
             }
             self.last_peaks[ti] = peak;
         }
+        // the tracks just taken away, on their way out
+        let fade = (FADE_OUT * self.sr).max(1.0);
+        for f in self.fading.iter_mut() {
+            let s = &mut f.slot;
+            s.l.resize(n, 0.0);
+            s.r.resize(n, 0.0);
+            s.inst.render(&mut s.l, &mut s.r);
+            if s.cut.active() {
+                s.cut.process(&mut s.l, &mut s.r);
+            }
+            if s.comp_on {
+                s.comp.process(&mut s.l, &mut s.r);
+            }
+            let (out_l, out_r) = if s.chorus && ens_on { (&mut ens_l[..], &mut ens_r[..]) } else { (&mut *left, &mut *right) };
+            for k in 0..n {
+                let g = s.gains.scaled(f.left as f32 / fade);
+                f.left = f.left.saturating_sub(1);
+                let (a, b) = (s.l[k], s.r[k]);
+                let (ol, or) = (a * g.ll + b * g.rl, a * g.lr + b * g.rr);
+                out_l[k] += ol;
+                out_r[k] += or;
+                rev_l[k] += ol * g.reverb;
+                rev_r[k] += or * g.reverb;
+                echo_l[k] += ol * g.echo;
+                echo_r[k] += or * g.echo;
+            }
+        }
+        self.fading.retain(|f| f.left > 0);
         if ens_on {
             for k in 0..n {
                 let (a, b) = self.ensemble.process(ens_l[k], ens_r[k]);

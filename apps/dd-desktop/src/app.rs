@@ -11,9 +11,9 @@ pub(crate) use dd_gallery::doc::EXTENSION;
 use dd_gallery::doc::{Document, OLD_EXTENSION};
 use dd_gallery::resolve::Editor;
 use dd_seq::compose::{Recipe, compose, keep_levels, keep_sounds};
-use dd_seq::engine::{Cmd, MixSettings};
+use dd_seq::engine::{Cmd, Edit, MixSettings, SlotFrom};
 use dd_seq::fonts::{FontBank, make_instrument, soundfont_dir};
-use dd_seq::project::{Block, PPQ, Project, Source};
+use dd_seq::project::{Block, PPQ, Project, Source, Track};
 use dd_seq::record::Take;
 use dd_seq::timeline::{Msg, Timeline};
 use eframe::egui;
@@ -332,6 +332,9 @@ impl App {
             Ok(a) => (Some(a), None),
             Err(e) => (None, Some(e)),
         };
+        if let Some(a) = &audio {
+            dd_dsp::sampler::warm_up(a.sample_rate);
+        }
         let live = Live::new(audio.as_ref().map(|a| a.sender()), audio.as_ref().map(|a| a.shared.clone()), cc.egui_ctx.clone());
         // a new piece every time it opens
         let seed = if std::env::var_os("KIBBLE_SCREENSHOT").is_some() { 7 } else { entropy() };
@@ -617,22 +620,52 @@ impl App {
         let sr = self.audio.as_ref().map_or(48000, |a| a.sample_rate);
         let p = self.doc.project.clone();
         let prev = self.synced.take();
-        let rebuild_all = prev.as_ref().is_none_or(|q| q.tracks.len() != p.tracks.len());
-        if rebuild_all {
-            let mut list = Vec::new();
-            self.inst_errors.clear();
-            for t in &p.tracks {
-                let (inst, err) = make_instrument(&t.source, &self.fonts, sr);
-                list.push(inst);
-                self.inst_errors.push(err);
+        // where each track was before: tracks added, removed or moved leave the others
+        // playing (D73)
+        let places = match &prev {
+            Some(q) => match_tracks(&q.tracks, &p.tracks),
+            None => vec![None; p.tracks.len()],
+        };
+        let moved = prev.as_ref().is_none_or(|q| q.tracks.len() != p.tracks.len()) || places.iter().enumerate().any(|(i, j)| *j != Some(i));
+        // at a new tempo the playhead stays on the same beat, not the same second
+        let scale = self.synced_music.as_ref().map_or(1.0, |q| if q.bpm > 0.0 && p.bpm > 0.0 { q.bpm / p.bpm } else { 1.0 });
+        if moved {
+            // keys held on the keyboard are let go on the track they were played on
+            self.live.release_all();
+            let (mut list, mut errors) = (Vec::new(), Vec::new());
+            for (t, place) in p.tracks.iter().zip(&places) {
+                match place {
+                    Some(j) => {
+                        list.push(SlotFrom::Keep(*j));
+                        errors.push(self.inst_errors.get(*j).cloned().flatten());
+                    }
+                    None => {
+                        let (inst, err) = make_instrument(&t.source, &self.fonts, sr);
+                        list.push(SlotFrom::New(inst));
+                        errors.push(err);
+                    }
+                }
             }
-            self.send(Cmd::Instruments(list));
-        } else if let Some(q) = &prev {
-            for (i, (a, b)) in p.tracks.iter().zip(&q.tracks).enumerate() {
+            self.inst_errors = errors;
+            // instruments, mix and notes together, so no block plays one track's notes on
+            // another's instrument
+            self.send(Cmd::Edit(Box::new(Edit {
+                timeline: Arc::new(Timeline::from_project(&p)),
+                scale,
+                tracks: Some((list, Box::new(MixSettings::of(&p)))),
+            })));
+            self.play_from *= scale;
+            self.synced_music = Some(p.clone());
+        }
+        if let Some(q) = &prev {
+            for (i, (a, place)) in p.tracks.iter().zip(&places).enumerate() {
+                let Some(b) = place.and_then(|j| q.tracks.get(j)) else { continue };
                 if a.source == b.source {
                     continue;
                 }
                 match (&a.source, &b.source) {
+                    // a dial being turned: the held notes follow it
+                    (Source::Synth(pa), Source::Synth(_)) if dragging => self.send(Cmd::Tweak(i, Box::new(pa.clone()))),
                     (Source::Synth(pa), Source::Synth(_)) => self.send(Cmd::Patch(i, Box::new(pa.clone()))),
                     _ => {
                         let (inst, err) = make_instrument(&a.source, &self.fonts, sr);
@@ -642,18 +675,13 @@ impl App {
                 }
             }
         }
-        if rebuild_all || prev.as_ref().is_some_and(|q| MixSettings::of(q) != MixSettings::of(&p)) {
+        if !moved && prev.as_ref().is_some_and(|q| MixSettings::of(q) != MixSettings::of(&p)) {
             self.send(Cmd::Mix(Box::new(MixSettings::of(&p))));
         }
-        let music_changed = self.synced_music.as_ref().is_none_or(|q| !same_music(q, &p)) || rebuild_all;
+        let music_changed = !moved && self.synced_music.as_ref().is_none_or(|q| !same_music(q, &p));
         if music_changed && !dragging && !self.recording() {
-            // at a new tempo the playhead stays on the same beat, not the same second
-            if let Some(old) = self.synced_music.as_ref().map(|q| q.bpm).filter(|b| *b != p.bpm && p.bpm > 0.0) {
-                let at = self.position() * old / p.bpm;
-                self.send(Cmd::Seek(at));
-                self.play_from *= old / p.bpm;
-            }
-            self.send(Cmd::Timeline(Arc::new(Timeline::from_project(&p))));
+            self.send(Cmd::Edit(Box::new(Edit { timeline: Arc::new(Timeline::from_project(&p)), scale, tracks: None })));
+            self.play_from *= scale;
             self.synced_music = Some(p.clone());
         }
         let lp = p.loop_bars.map(|(a, b)| (p.bar_secs() * a as f64, p.bar_secs() * b as f64));
@@ -1829,6 +1857,32 @@ pub(crate) fn entropy() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64)
 }
 
+/// Where each of the `new` tracks was among the `old`, if it was there: one unchanged is
+/// found wherever it has moved to, and one edited is known by its place (as long as none
+/// were added or removed), or else by its name and sound.
+fn match_tracks(old: &[Track], new: &[Track]) -> Vec<Option<usize>> {
+    let sound = |a: &Track, b: &Track| a.name == b.name && a.source == b.source;
+    let same = |a: &Track, b: &Track| sound(a, b) && a.notes == b.notes;
+    let mut out: Vec<Option<usize>> = vec![None; new.len()];
+    let mut used = vec![false; old.len()];
+    let mut pass = |find: &dyn Fn(usize, &[bool]) -> Option<usize>| {
+        for (i, o) in out.iter_mut().enumerate().filter(|(_, o)| o.is_none()) {
+            if let Some(j) = find(i, &used) {
+                used[j] = true;
+                *o = Some(j);
+            }
+        }
+    };
+    let free = |i: usize, used: &[bool]| i < old.len() && !used[i];
+    pass(&|i, u| (free(i, u) && same(&old[i], &new[i])).then_some(i));
+    pass(&|i, u| (0..old.len()).find(|&j| !u[j] && same(&old[j], &new[i])));
+    if old.len() == new.len() {
+        pass(&|i, u| free(i, u).then_some(i));
+    }
+    pass(&|i, u| (0..old.len()).find(|&j| !u[j] && sound(&old[j], &new[i])));
+    out
+}
+
 /// Whether two projects play the same notes at the same times, at the same bar levels.
 fn same_music(a: &Project, b: &Project) -> bool {
     a.bpm == b.bpm
@@ -1872,6 +1926,9 @@ impl App {
         }
     }
 }
+
+/// The settings drawer at its widest, whatever is in it.
+const DRAWER_MAX: f32 = 640.0;
 
 impl eframe::App for App {
     fn persist_egui_memory(&self) -> bool {
@@ -1929,8 +1986,8 @@ impl eframe::App for App {
             .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(0, 4)))
             .resizable(true)
             .default_size(380.0)
-            .size_range(330.0..=640.0)
-            .show_collapsible(ui, &mut open, |ui| self.inspector(ui));
+            .size_range(330.0..=DRAWER_MAX)
+            .show_collapsible(ui, &mut open, |ui| crate::widgets::within(ui, DRAWER_MAX, |ui| self.inspector(ui)));
         egui::Panel::right("drawer-handle")
             .frame(egui::Frame::new().fill(tokens.chrome))
             .resizable(false)
@@ -2017,6 +2074,32 @@ impl eframe::App for App {
 mod tests {
     use super::*;
     use dd_seq::compose::Style;
+
+    /// Removing, moving, adding and editing tracks leaves the others where they were.
+    #[test]
+    fn tracks_are_matched_across_an_edit() {
+        let old = dd_seq::demo::rain_on_neon().tracks;
+        let n = old.len();
+        let all: Vec<Option<usize>> = (0..n).map(Some).collect();
+        assert_eq!(match_tracks(&old, &old), all);
+        let mut gone = old.clone();
+        gone.remove(1);
+        assert_eq!(match_tracks(&old, &gone), (0..n).filter(|i| *i != 1).map(Some).collect::<Vec<_>>());
+        let mut moved = old.clone();
+        moved.swap(0, 2);
+        let mut want = all.clone();
+        want.swap(0, 2);
+        assert_eq!(match_tracks(&old, &moved), want);
+        let mut edited = old.clone();
+        edited[1].notes.clear();
+        edited[1].name = "Other".into();
+        assert_eq!(match_tracks(&old, &edited), all);
+        // a copy is new; the one copied stays
+        let mut twice = old.clone();
+        twice.insert(1, old[0].clone());
+        let m = match_tracks(&old, &twice);
+        assert_eq!((m[0], m[1], m[2]), (Some(0), None, Some(1)));
+    }
 
     /// Mashups save side by side: a second with the same title is numbered, a third
     /// another, and saving one that is there already adds nothing.

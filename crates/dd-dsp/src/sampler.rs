@@ -72,6 +72,17 @@ pub fn sounds(kind: KitKind, sr: u32) -> Arc<Vec<Sound>> {
     made
 }
 
+/// Make the kits' sounds and decode the recordings in the background, so the first
+/// ambience added neither holds up the window nor, decoding in the audio callback, the
+/// music.
+pub fn warm_up(sr: u32) {
+    crate::rain::warm_up();
+    std::thread::spawn(move || {
+        sounds(KitKind::CityFx, sr);
+        sounds(KitKind::Drums, sr);
+    });
+}
+
 struct Voice {
     sound: usize,
     key: u8,

@@ -74,62 +74,96 @@ fn fogline_controls(ui: &mut egui::Ui, t: &Tokens, c: &mut dd_seq::fogline::Cont
         None,
         w,
         |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                for (name, help, dials) in Dial::LAYERS {
-                    fx_strip(ui, t, name, help, |ui| {
-                        let mut vals: Vec<f32> = dials.iter().map(|d| c.get(*d) as f32).collect();
-                        let helps: Vec<String> =
-                            dials.iter().map(|d| format!("{}. 0: the base sound (as {}); double-click for it", d.help(), d.base())).collect();
-                        let mut knobs: Vec<widgets::Knob> = vals
-                            .iter_mut()
-                            .zip(dials.iter())
-                            .zip(&helps)
-                            .map(|((v, d), h)| widgets::Knob::new(d.label(), v, (0.0, 10.0), 0.0, 0, "", h))
-                            .collect();
-                        widgets::knob_rows(ui, &mut knobs);
-                        for (d, v) in dials.iter().zip(vals) {
-                            c.set(*d, v.round().clamp(0.0, 10.0) as u8);
+            // two layers to a column, then the evolution: beside them where there's room for
+            // a third column, under them where there isn't
+            let layer = |ui: &mut egui::Ui, c: &mut Controls, (name, help, dials): (&str, &str, &[Dial])| {
+                fx_strip(ui, t, name, help, |ui| {
+                    let mut vals: Vec<f32> = dials.iter().map(|d| c.get(*d) as f32).collect();
+                    let helps: Vec<String> =
+                        dials.iter().map(|d| format!("{}. 0: the base sound (as {}); double-click for it", d.help(), d.base())).collect();
+                    let mut knobs: Vec<widgets::Knob> = vals
+                        .iter_mut()
+                        .zip(dials.iter())
+                        .zip(&helps)
+                        .map(|((v, d), h)| widgets::Knob::new(d.label(), v, (0.0, 10.0), 0.0, 0, "", h))
+                        .collect();
+                    widgets::knob_rows(ui, &mut knobs);
+                    for (d, v) in dials.iter().zip(vals) {
+                        c.set(*d, v.round().clamp(0.0, 10.0) as u8);
+                    }
+                });
+            };
+            let evolution = |ui: &mut egui::Ui, c: &mut Controls| {
+                fx_strip(
+                    ui,
+                    t,
+                    "Evolution",
+                    "How the piece changes: its connected sections, how much they differ, and the arc they follow. No dial moves more than two levels between neighbouring sections, and the key and mode hold throughout",
+                    |ui| {
+                        let mut sections = c.sections() as f32;
+                        let mut contrast = c.contrast as f32;
+                        let mut k = vec![
+                            widgets::Knob::new(
+                                "Sections",
+                                &mut sections,
+                                (1.0, 8.0),
+                                5.0,
+                                0,
+                                "",
+                                "Connected parts, 1 to 8: the arrangement written afresh at this length",
+                            ),
+                            widgets::Knob::new(
+                                "Contrast",
+                                &mut contrast,
+                                (0.0, 10.0),
+                                0.0,
+                                0,
+                                "",
+                                "Low: nearly the same throughout. High: clear shifts in density, brightness and depth between parts. 0: the base (as 3)",
+                            ),
+                        ];
+                        widgets::knob_rows(ui, &mut k);
+                        let sections = sections.round().clamp(1.0, 8.0) as u8;
+                        // (five, the base, kept as unset)
+                        c.sections = if sections == 5 && c.sections == 0 { 0 } else { sections };
+                        c.contrast = contrast.round().clamp(0.0, 10.0) as u8;
+                        for a in Arc::ALL {
+                            if widgets::lamp_row(ui, a.label(), c.arc == a, true).on_hover_text(a.help()).clicked() {
+                                c.arc = a;
+                            }
+                        }
+                    },
+                );
+            };
+            const GAP: f32 = 6.0;
+            let beside = w >= 3.0 * (crate::mixer_ui::STRIP_W + 10.0) + 2.0 * GAP;
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing = vec2(GAP, GAP);
+                for pair in Dial::LAYERS.chunks(2) {
+                    ui.vertical(|ui| {
+                        for l in pair {
+                            layer(ui, c, *l);
                         }
                     });
                 }
-                fx_strip(ui, t, "Evolution", "How the piece changes: its connected sections, how much they differ, and the arc they follow. No dial moves more than two levels between neighbouring sections, and the key and mode hold throughout", |ui| {
-                    let mut sections = c.sections() as f32;
-                    let mut contrast = c.contrast as f32;
-                    let mut k = vec![
-                        widgets::Knob::new("Sections", &mut sections, (1.0, 8.0), 5.0, 0, "", "Connected parts, 1 to 8: the arrangement written afresh at this length"),
-                        widgets::Knob::new(
-                            "Contrast",
-                            &mut contrast,
-                            (0.0, 10.0),
-                            0.0,
-                            0,
-                            "",
-                            "Low: nearly the same throughout. High: clear shifts in density, brightness and depth between parts. 0: the base (as 3)",
-                        ),
-                    ];
-                    widgets::knob_rows(ui, &mut k);
-                    let sections = sections.round().clamp(1.0, 8.0) as u8;
-                    // (five, the base, kept as unset)
-                    c.sections = if sections == 5 && c.sections == 0 { 0 } else { sections };
-                    c.contrast = contrast.round().clamp(0.0, 10.0) as u8;
-                    for a in Arc::ALL {
-                        if widgets::lamp_row(ui, a.label(), c.arc == a, true).on_hover_text(a.help()).clicked() {
-                            c.arc = a;
-                        }
-                    }
-                });
-            });
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(c.describe()).font(t.font(10.5)).color(t.text_dim));
-                if ui
-                    .add_enabled(!c.is_base(), egui::Button::new("Back to the base"))
-                    .on_hover_text("Every control back to 0, the base sound, in five sections")
-                    .clicked()
-                {
-                    *c = Controls::default();
+                if beside {
+                    evolution(ui, c);
                 }
             });
+            if !beside {
+                ui.add_space(4.0);
+                evolution(ui, c);
+            }
+            ui.add_space(2.0);
+            // (on lines of its own: it grows with each dial turned)
+            ui.add(egui::Label::new(egui::RichText::new(c.describe()).font(t.font(10.5)).color(t.text_dim)).wrap());
+            if ui
+                .add_enabled(!c.is_base(), egui::Button::new("Back to the base"))
+                .on_hover_text("Every control back to 0, the base sound, in five sections")
+                .clicked()
+            {
+                *c = Controls::default();
+            }
         },
     );
 }
@@ -278,6 +312,11 @@ pub(crate) struct FitPlan {
     target: u32,
     bars: Vec<u32>,
 }
+
+/// How wide a push button is where it doesn't fill a narrow strip.
+const PUSH_W: f32 = 132.0;
+/// Where the remix dial points straight up.
+const REMIX_USUAL: f32 = 0.4;
 
 /// What a track row's dropdown asked for.
 enum RowAction {
@@ -1118,19 +1157,19 @@ impl App {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 fx_strip(ui, &t, "Compose", "Write a new piece, new notes, or the piece again", |ui| {
-                    if widgets::neon_button(ui, "🎲 New piece", true)
+                    if widgets::push_button(ui, "🎲 New piece", ui.available_width(), true)
                         .on_hover_text("New notes (a new seed, key and mode) and a new arrangement of sections")
                         .clicked()
                     {
                         dice = Some(true);
                     }
-                    if widgets::neon_button(ui, "New notes", composed)
+                    if widgets::push_button(ui, "New notes", ui.available_width(), composed)
                         .on_hover_text("New notes (a new seed, key and mode) to the sections as they are")
                         .clicked()
                     {
                         dice = Some(false);
                     }
-                    if widgets::neon_button(ui, "Write again", composed && !untouched)
+                    if widgets::push_button(ui, "Write again", ui.available_width(), composed && !untouched)
                         .on_hover_text("Replace your edits with the piece as composed, at this tempo and length")
                         .clicked()
                     {
@@ -1529,8 +1568,9 @@ impl App {
                         };
                         ui.label(egui::RichText::new(hint).font(t.font(10.5)).color(t.text_dim));
                         let ready = mashup.pick.len() >= 2;
+                        ui.horizontal(|ui| {
                         // the dice: two or three styles picked at random, written with new notes
-                        if widgets::neon_button(ui, "🎲 Random mashup", true)
+                        if widgets::push_button(ui, "🎲 Random mashup", PUSH_W, true)
                             .on_hover_text("Pick two or three styles at random (the first leads) and write them as a mashup with new notes")
                             .clicked()
                         {
@@ -1544,7 +1584,7 @@ impl App {
                             let names = mashup.pick.iter().map(|s| s.label()).collect::<Vec<_>>().join(" + ");
                             said = Some(format!("Random mashup: {names}, {} leading (seed {})", lead.label(), r.seed));
                         }
-                        if widgets::neon_button(ui, "Make mashup", ready)
+                        if widgets::push_button(ui, "Make mashup", PUSH_W, ready)
                             .on_hover_text("Write the picked styles as one piece over the lead's sections: each section led by one style in turn, the others under it")
                             .clicked()
                         {
@@ -1555,6 +1595,7 @@ impl App {
                             new_style = Some(lead);
                             said = Some(format!("Mashup: {names}, {} leading", lead.label()));
                         }
+                        });
                     }
                 });
                 // Fogline's controls (D70), while it's one of the piece's styles
@@ -1570,37 +1611,41 @@ impl App {
                     None,
                     w,
                     |ui| {
-                        let mut pc = (*remix_amount * 100.0).round();
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new("slight").font(t.font(10.0)).color(t.text_dim));
-                            ui.spacing_mut().slider_width = (ui.available_width() - 90.0).max(60.0);
-                            ui.add(egui::Slider::new(&mut pc, 0.0..=100.0).step_by(1.0).fixed_decimals(0).suffix("%"))
-                                .on_hover_text(
-                                    "How far the remix goes. Toward 0, very slight: the dials nudged and a few notes varied. Past a third, in a mashup, other styles lead some sections; past 45%, breakdowns, tracks dropping out of a section; past 60%, new notes for some tracks; at 100, a radical remix",
-                                );
-                            ui.label(egui::RichText::new("radical").font(t.font(10.0)).color(t.text_dim));
-                        });
-                        *remix_amount = (pc / 100.0).clamp(0.0, 1.0);
-                        let what = match pc as u32 {
+                        let what = match (*remix_amount * 100.0).round() as u32 {
                             0 => "Nothing changes at 0",
                             1..=29 => "The dials nudged, a few notes varied",
                             30..=44 => "The dials turned, more notes varied; in a mashup, other styles lead",
                             45..=59 => "And breakdowns: tracks dropping out of sections",
                             _ => "And new notes for some tracks: a new piece from this one",
                         };
-                        ui.label(egui::RichText::new(what).font(t.font(10.5)).color(t.text_dim));
-                        if widgets::neon_button(ui, "🔀 Remix", pc > 0.0)
-                            .on_hover_text("Remix the piece by this much (again for another remix; Undo brings the last one back)")
-                            .clicked()
-                        {
-                            remix_now = true;
-                        }
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 10.0;
+                            ui.allocate_ui_with_layout(vec2(56.0, 52.0), egui::Layout::top_down(egui::Align::Center), |ui| {
+                                widgets::unit_dial(
+                                    ui,
+                                    "Amount",
+                                    "How far the remix goes. Left, very slight: the dials nudged and a few notes varied. Past a third, in a mashup, other styles lead some sections; past 45%, breakdowns, tracks dropping out of a section; past 60%, new notes for some tracks; all the way right, a radical remix",
+                                    remix_amount,
+                                    REMIX_USUAL,
+                                    12.0,
+                                    widgets::DialLayout::UnderWithValue,
+                                    |v| format!("{:.0}%", v * 100.0),
+                                );
+                            });
+                            if widgets::push_button(ui, "🔀 Remix", 90.0, *remix_amount >= 0.005)
+                                .on_hover_text("Remix the piece by this much (again for another remix; Undo brings the last one back)")
+                                .clicked()
+                            {
+                                remix_now = true;
+                            }
+                            ui.add(egui::Label::new(egui::RichText::new(what).font(t.font(10.5)).color(t.text_dim)).wrap());
+                        });
                     },
                 );
                 // the mashups kept, to make again
                 rack_strip_w(ui, t, "Mashups", "Mashups you saved: click one to make it again", None, w, |ui| {
                     let this = dd_seq::mashup::is_mashup(r);
-                    if widgets::neon_button(ui, "Save this mashup", this)
+                    if widgets::push_button(ui, "Save this mashup", PUSH_W, this)
                         .on_hover_text(if this {
                             "Add this mashup (its styles, seed, key, tempo and length) to the list; save as many as you like"
                         } else {
@@ -2881,6 +2926,33 @@ mod tests {
             let cols = style_columns(&sizes, n);
             assert_eq!(cols.concat(), (0..sizes.len()).collect::<Vec<_>>(), "{n}");
             assert!(cols.iter().all(|c| !c.is_empty()), "{n}: {cols:?}");
+        }
+    }
+
+    /// Fogline's pane keeps to the width it's given, however many of its dials are turned
+    /// (the line naming them once widened the panel past the window, D75).
+    #[test]
+    fn fogline_controls_keep_their_width() {
+        use dd_seq::fogline::{Controls, Dial};
+        use eframe::egui;
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx, crate::theme::Palette::Amber);
+        let t = crate::theme::Tokens::get(&ctx);
+        let mut c = Controls::default();
+        for turned in 0..=Dial::ALL.len() {
+            if turned > 0 {
+                c.set(Dial::ALL[turned - 1], 10);
+            }
+            // (the panel at its narrowest, as it opens, and at its widest)
+            for w in [274.0, 324.0, 584.0] {
+                let mut used = 0.0;
+                for _ in 0..2 {
+                    let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+                        used = ui.scope(|ui| super::fogline_controls(ui, &t, &mut c, w)).response.rect.width();
+                    });
+                }
+                assert!(used <= w + 10.5, "{turned} dials at {w}: {used}");
+            }
         }
     }
 }

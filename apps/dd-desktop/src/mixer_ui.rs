@@ -415,13 +415,16 @@ fn knob(
     let track = Rect::from_min_max(pos2(row.left() + label_w, row.center().y - 7.0), pos2(row.right() - 4.0, row.center().y + 7.0));
     let resp = ui.interact(
         track.expand2(vec2(4.0, 2.0)),
-        ui.make_persistent_id(("knob", label, row.min.x as i32, row.min.y as i32)),
+        // (by its strip, not where it is on screen: one that shifts would drop a knob
+        // being turned)
+        ui.scope_id().with(("knob", label)),
         Sense::click_and_drag(),
     );
-    if (resp.dragged() || resp.clicked())
-        && let Some(p) = resp.interact_pointer_pos()
+    let thumb = track.left() + track.width() * ((*v - lo) / (hi - lo)).clamp(0.0, 1.0);
+    if let Some(p) = resp.interact_pointer_pos()
+        && let Some(px) = widgets::grab_at(ui, &resp, p.x, thumb, 6.0)
     {
-        let x = ((p.x - track.left()) / track.width()).clamp(0.0, 1.0);
+        let x = ((px - track.left()) / track.width()).clamp(0.0, 1.0);
         *v = lo + x * (hi - lo);
     }
     if resp.double_clicked() {
@@ -447,10 +450,10 @@ fn knob(
 fn fader(ui: &mut Ui, db: &mut f32, auto: Option<f32>, t: &Tokens) {
     let (r, resp) = ui.allocate_exact_size(vec2(18.0, FADER_H), Sense::click_and_drag());
     let y_of = |d: f32| r.bottom() - 6.0 - (r.height() - 12.0) * db_pos(d);
-    if (resp.dragged() || resp.clicked())
-        && let Some(p) = resp.interact_pointer_pos()
+    if let Some(p) = resp.interact_pointer_pos()
+        && let Some(py) = widgets::grab_at(ui, &resp, p.y, y_of(*db), 6.0)
     {
-        let x = ((r.bottom() - 6.0 - p.y) / (r.height() - 12.0)).clamp(0.0, 1.0);
+        let x = ((r.bottom() - 6.0 - py) / (r.height() - 12.0)).clamp(0.0, 1.0);
         *db = pos_db(x);
     }
     if resp.double_clicked() {
@@ -587,10 +590,10 @@ pub(crate) fn hfader(ui: &mut Ui, db: &mut f32, level: f32, active: bool, width:
     let (r, resp) = ui.allocate_exact_size(vec2(width, 22.0), Sense::click_and_drag());
     let (x0, x1) = (r.left() + 5.0, r.right() - 5.0);
     let x_of = |d: f32| x0 + (x1 - x0) * db_pos(d);
-    if (resp.dragged() || resp.clicked())
-        && let Some(p) = resp.interact_pointer_pos()
+    if let Some(p) = resp.interact_pointer_pos()
+        && let Some(px) = widgets::grab_at(ui, &resp, p.x, x_of(*db), 5.0)
     {
-        *db = pos_db(((p.x - x0) / (x1 - x0)).clamp(0.0, 1.0));
+        *db = pos_db(((px - x0) / (x1 - x0)).clamp(0.0, 1.0));
     }
     if resp.double_clicked() {
         *db = 0.0;

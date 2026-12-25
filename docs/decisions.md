@@ -1803,3 +1803,61 @@ honoured.
   Short (and Original back), so what was laid out is what exports; the export switch
   changes it either way.
 - The editor exports (FCPXML) stay landscape: a short is a finished video.
+
+## D73 — Edits while playing leave the rest playing; controls held from the press (2026-12-23)
+
+Reported: stuttering playback, sliders that stick, and a click when a track is removed
+while playing. The callback itself was not short of time (at worst 0.5 ms of 10.7 ms at
+48 kHz over eight styles); the engine was restarting notes.
+
+- **An edit is a difference** (`Cmd::Edit`, `Engine::edit`): any change to the notes used to
+  let go and strike again every held note on every track. Now the old and new timelines are
+  compared at the playhead: a note held in both plays on, one gone is let go, one new
+  starts, and only controllers that changed are sent. A new tempo's playhead move is part
+  of the same command.
+- **Tracks keep their instruments** (`match_tracks`, `SlotFrom::Keep`) when others are
+  added, removed or moved; every instrument used to be made again. Instruments, mix and
+  timeline go in one command, so no block plays one track's notes on another's sound.
+- **A removed track fades over 10 ms** (`Fading`), as a mute does, and so does an instrument
+  replaced by another.
+- **Turning a synth's dial** sends `Cmd::Tweak` while the pointer is down: the held notes
+  follow it, not struck again each frame. Picking a sound still starts them afresh.
+- **The kits are made at launch**, in the background (`sampler::warm_up`), not when the
+  first ambience is added (about 0.7 s), nor decoded in the audio callback.
+- **Controls move from the press** (`widgets::grabbed`, `grab_at`): egui's `dragged()` waits
+  6 points on anything that also takes clicks, so dials and faders stuck, then jumped.
+  A thumb taken off its middle no longer jumps to the pointer either.
+
+## D74 — A momentary push button; Remix as a dial and a button (2026-12-23)
+
+Asked for: buttons that do one thing (New piece, New notes, Write again, Random mashup,
+Make mashup, Remix) to look momentary, not like the lamp switches; and Remix's slider and
+button not the full width.
+
+- **A lamp means a state; a raised cap means an action.** Apple's AppKit docs describe
+  momentary buttons as not showing a state, pushed in only while the mouse is down;
+  hardware puts LEDs where there is an on or off to show. The old `neon_button` had a lamp,
+  so it read as a switch that was off. `widgets::push_button` replaces it everywhere: a
+  raised cap in a well, its label centred, which sinks while held and springs back; its rim
+  flashes for under half a second as it fires. With nothing to do it lies flat.
+- Not the ivory piano keys (`punch_*`): there a key that is in stays in, one of a bank.
+- **Remix**: a dial (straight up at the usual 40%; double-click returns there) with the
+  button beside it and what that amount does in words after. The mashup buttons sit side by
+  side rather than each filling the pane.
+
+## D75 — The settings drawer keeps inside the window; Fogline's layers stacked (2026-12-25)
+
+Reported: turning Fogline's dials (Organic above all) made the right-hand panel jump wider,
+past the window, with no way back but a restart.
+
+- **Cause**: the line naming the dials turned ("depth 8, organic 6, ...") sat in a row with
+  Back to the base and never wrapped, so each dial turned made it longer. An egui panel
+  takes the width of its contents, and the panes fill the panel, so it could not shrink
+  again. Past the panel's limit (640) egui reckons a right-hand panel's left edge from
+  the far end of its contents, beyond the window, so the roll was laid over its left side.
+- The line wraps, on lines of its own, the button under it.
+- **`widgets::within`** holds every tab: contents may still widen the drawer (Effects and
+  Gallery need more than 380) but only to its limit, and what is over is cut off on the
+  right.
+- **Two layers to a column**: Low end over Pads, Space & weather over Texture, Evolution
+  third. All three fit the drawer as it opens (380); narrower, Evolution goes underneath.

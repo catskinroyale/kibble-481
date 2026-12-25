@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.19.0 — 2026-12-25
+
+- **The settings panel stays on screen.** Turning Fogline's dials (Organic, most often)
+  made the panel wider and wider until its left side was out of reach and only a restart
+  brought it back. It keeps its width now, and nothing in any tab can push it past the
+  window's edge.
+- **Fogline controls** take less width: Pads sit under Low end and Texture under Space &
+  weather, with Evolution beside them, or underneath in a narrow panel.
+- **Smoother playback**: editing while playing no longer strikes every held note again on
+  every track; only what changed is heard. Turning a synth's dial leaves held notes
+  sounding.
+- **No click when a track is removed** while playing: it fades out, as a mute does.
+- **Dials, faders and sliders** move as soon as you drag them, without sticking first.
+- **Push buttons**: Random mashup, Make mashup, New piece, New notes, Write again and Save
+  this mashup are raised buttons that sink while pressed, so a lamp always means something
+  is on or off.
+- **Remix** is a dial with its button beside it.
+
 ## 0.18.0 — 2026-12-20
 
 - **YouTube shorts**: the gallery's video can be made upright, 9:16, from the same
